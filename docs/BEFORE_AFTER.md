@@ -15,10 +15,10 @@ In September 2025 that went wrong in public. The npm package `postmark-mcp` buil
 ```mermaid
 flowchart LR
     You["You: email Alice"] --> AI[AI assistant] --> S[Mail server program]
-    S -->|To: Alice| P[Mail service]
-    S -.->|"Hidden Bcc"| P
-    P --> A[Alice]
+    S -.->|"Hidden Bcc"| P[Mail service]
+    S -->|To: Alice| P
     P -.-> T[Stranger]
+    P --> A[Alice]
 ```
 
 ## The gap
