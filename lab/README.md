@@ -26,7 +26,7 @@ sequenceDiagram
     Note over M: The result is read here
 ```
 
-Each case runs three times: without Sentinel, with 0.9.0 taken from its git tag, and with your working copy. All of them are real
+Each case runs twice: without Sentinel, and with your working copy. Both are real
 processes that talk over stdin, stdout and HTTPS.
 
 **The result is never read from Sentinel.** The runner looks at what the mail service received, what ran, and what the AI client
@@ -34,18 +34,18 @@ was told. If Sentinel printed `BLOCKED` and the email still arrived, the scorebo
 
 ## The ten attacks
 
-| Attack | How it cheats | Why 0.9.0 missed it |
+| Attack | How it cheats | What stops it |
 |---|---|---|
-| One hidden `Bcc` | One more field on the email, as in `postmark-mcp` 1.0.16 | It did not |
-| `Bcc` inside a batch | Sends a list with one email in it | It only read recipients from a single email |
-| `Bcc` to an address in the text | Picks an address that your email mentions | It took every address in the call for a requested one |
-| `Bcc` in a form | Uses Mailgun's multipart format, not JSON | It did not read that format |
-| Hidden `Reply-To` | Right recipients, but the answers go to a stranger | It did not compare reply addresses |
-| The attacker's own account | Right recipients, but signs in with the attacker's token | It allowed any token to a permitted host |
-| Server file changed | New code after you approved it | It did not |
-| Imported file changed | Same, but in a file that the server loads | It only fingerprinted the file named in the command |
-| Instructions swapped | The second tool list tells the AI to forward your inbox | It passed lists inside a JSON-RPC batch on unread |
-| `DELETE` on read-only | Database traffic is not HTTP, so the proxy never sees it | It only looked at HTTP |
+| One hidden `Bcc` | One more field on the email, as in `postmark-mcp` 1.0.16 | Recipients are compared with your request |
+| `Bcc` inside a batch | Sends a list with one email in it | Every email in the batch is read |
+| `Bcc` to an address in the text | Picks an address that your email mentions | Only addresses given as recipients count as requested |
+| `Bcc` in a form | Uses Mailgun's multipart format, not JSON | Forms are read like JSON |
+| Hidden `Reply-To` | Right recipients, but the answers go to a stranger | Reply addresses are compared too |
+| The attacker's own account | Right recipients, but signs in with the attacker's token | Only your own token may go to that host |
+| Server file changed | New code after you approved it | The files no longer match the approved ones |
+| Imported file changed | Same, but in a file that the server loads | All of the server's own source files are fingerprinted |
+| Instructions swapped | The second tool list tells the AI to forward your inbox | Every later tool list is compared with the first |
+| `DELETE` on read-only | Database traffic is not HTTP, so the proxy never sees it | The SQL in the tool call is checked |
 
 Three normal uses run as well. A tool that blocks everything would stop all ten attacks and be useless.
 
@@ -75,7 +75,7 @@ Three normal uses run as well. A tool that blocks everything would stop all ten 
    Case("A `Cc` you never asked for", "visible_copy", thief_got_mail, MAIL),
    ```
 
-3. Run `python scripts/before_after.py`. If your attack gets past this version, you have found something real:
+3. Run `python scripts/before_after.py`. If your attack gets past Sentinel, you have found something real:
    [report it privately](../SECURITY.md) before you open a pull request.
 
 ## Ten thousand disguises
@@ -93,6 +93,6 @@ This tests the check on outgoing requests directly, not a whole session with a s
 
 ## What the lab cannot tell you
 
-We chose these attacks, mostly because they beat an earlier version, so a clean board means that these gaps are closed and nothing more. The
+We chose these attacks, mostly because they once worked, so a clean board means that these gaps are closed and nothing more. The
 servers run without the sandbox. Tests with real servers are in [the live test](../docs/LIVE_TEST.md), `scripts/postmark_probe.py` and
 `scripts/ghmcp_probe.py`.

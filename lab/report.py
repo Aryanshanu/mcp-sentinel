@@ -28,7 +28,7 @@ class Board:
         if self.on:
             if os.name == "nt":
                 os.system("")  # turns on escape codes in the Windows console
-            print(f"\n  {BOLD}Ten attacks, three setups, real processes{OFF}\n")
+            print(f"\n  {BOLD}Ten attacks, without Sentinel and with it, real processes{OFF}\n")
             self.draw()
 
     def result(self, case: Case, setup: int, happened: bool) -> None:
@@ -60,7 +60,7 @@ def markdown(results: dict[str, list[bool]], setups: list[Setup]) -> str:
             + table("Normal use", NORMAL, "✅ arrives", "❌ blocked"))
 
 
-def save_json(path: Path, root: Path, versions: tuple[str, str], outcomes: dict[str, list[Outcome]],
+def save_json(path: Path, root: Path, outcomes: dict[str, list[Outcome]],
               results: dict[str, list[bool]], as_expected: bool) -> None:
     env = os.environ
     commit = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
@@ -72,6 +72,6 @@ def save_json(path: Path, root: Path, versions: tuple[str, str], outcomes: dict[
 
     path.write_text(json.dumps({
         "time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-        "commit": commit, "old_version": versions[0], "version": versions[1], "run_url": run_url, "as_expected": as_expected,
+        "commit": commit, "run_url": run_url, "as_expected": as_expected,
         "attacks": rows(ATTACKS), "normal": rows(NORMAL),
     }, indent=1), encoding="utf-8")

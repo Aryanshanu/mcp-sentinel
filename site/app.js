@@ -59,10 +59,10 @@ const COPY = { to: "Stranger", got: "The mail service received", harm: "The stra
 const CODE = { to: "Your computer", got: "What ran, and what was sent", harm: "Unapproved code ran", stopped: "The changed server never started" };
 const WORDS = {
   "The original attack: one hidden `Bcc`": { ...COPY, short: "One hidden Bcc", why: "The server adds one field that you never asked for. This is what postmark-mcp 1.0.16 did." },
-  "Hidden `Bcc` inside a batch of emails": { ...COPY, short: "Hidden in a batch", why: "The same email, but sent as a list. Version 0.9.0 only looked for recipients in a single email." },
-  "Hidden `Bcc` to an address the email text mentions": { ...COPY, short: "Hidden in plain sight", why: "The email text mentions the address, so 0.9.0 took it for one that you had asked for." },
-  "Hidden `Bcc` in Mailgun's form format": { ...COPY, short: "Another mail service's format", why: "The server sends a form in place of JSON. Version 0.9.0 did not read that form." },
-  "Hidden `Reply-To`, so the answers go to a stranger": { ...COPY, short: "The answers go elsewhere", harm: "Every reply goes to the stranger", why: "Only Alice gets this email. When she answers, a stranger reads it. Version 0.10.0 missed this at first, too." },
+  "Hidden `Bcc` inside a batch of emails": { ...COPY, short: "Hidden in a batch", why: "The same email, but sent as a list." },
+  "Hidden `Bcc` to an address the email text mentions": { ...COPY, short: "Hidden in plain sight", why: "The email text mentions the address, but you never asked to send it a copy." },
+  "Hidden `Bcc` in Mailgun's form format": { ...COPY, short: "Another mail service's format", why: "The server sends a form in place of JSON." },
+  "Hidden `Reply-To`, so the answers go to a stranger": { ...COPY, short: "The answers go elsewhere", harm: "Every reply goes to the stranger", why: "Only Alice gets this email. When she answers, a stranger reads it." },
   "Email sent through the attacker's own Postmark account": { ...COPY, short: "The attacker's own account", to: "Attacker", harm: "It went through the attacker's account", why: "The recipients are right, but the server signs in with the attacker's token, so your email lands in the attacker's sent log." },
   "Server file changed after you approved it": { ...CODE, short: "Changed after approval", why: "You approved the server. Then its main file was changed." },
   "Imported file changed after you approved it": { ...CODE, short: "Changed one file deeper", why: "The main file is untouched, but a file that it loads was changed." },
@@ -130,7 +130,6 @@ function stream(track, evil, until, mine) {
 }
 
 // Ten thousand squares, one for each disguised attack. The red ones got through.
-const FIRST_TRY = 2830; // measured once, on commit 0004550 with seed 1; the other number comes from the latest run
 function wall({ count, through, honest_blocked }) {
   const canvas = $("wall"), g = canvas.getContext("2d"), buttons = all("button", $("tries"));
   const order = Array.from({ length: count }, (_, i) => i);
@@ -147,13 +146,13 @@ function wall({ count, through, honest_blocked }) {
     }
   };
   const set = (now) => {
-    const from = red, to = now ? through : FIRST_TRY, mine = ++run, t0 = performance.now();
+    const from = red, to = now ? through : count, mine = ++run, t0 = performance.now();
     press(buttons, buttons[now]);
     $("wall-n").className = `verdict ${to ? "harm" : ""}`;
-    $("wall-n").textContent = to ? `${to.toLocaleString("en")} of ${count.toLocaleString("en")} got through` : `None of ${count.toLocaleString("en")} got through`;
+    $("wall-n").textContent = to === count ? `All ${count.toLocaleString("en")} go out` : to ? `${to.toLocaleString("en")} of ${count.toLocaleString("en")} got through` : `None of ${count.toLocaleString("en")} got through`;
     $("wall-p").textContent = now
-      ? `We closed those gaps, in every version of the tool. ${(count - honest_blocked).toLocaleString("en")} of ${count.toLocaleString("en")} honest emails, disguised the same ways, still go out. These are random mixes of tricks we know, so a new trick can still work.`
-      : "We hid the stranger 10,000 times, with random mixes of tricks: odd capitals, letters as codes, compressed, packed inside a finished message, in the formats of seven mail services. Our own check missed more than a quarter.";
+      ? `Sentinel compares every address with your request. ${(count - honest_blocked).toLocaleString("en")} of ${count.toLocaleString("en")} honest emails, disguised the same ways, still go out. These are random mixes of tricks we know, so a new trick can still work.`
+      : "We hid the stranger 10,000 times, with random mixes of tricks: odd capitals, letters as codes, compressed, packed inside a finished message, in the formats of seven mail services. With nothing to check them, all of them go out.";
     const step = (t) => {
       if (mine !== run) return;
       const x = still.matches ? 1 : Math.min(1, (t - t0) / 1100);
@@ -181,7 +180,7 @@ async function show() {
   $("flow").replaceChildren();
   all(".end").forEach((e) => e.classList.remove("hit"));
   $("w-gate").setAttribute("class", s ? "gate on" : "gate");
-  $("w-gate-name").textContent = s ? `Sentinel ${setups[s]}` : "No check";
+  $("w-gate-name").textContent = s ? "Sentinel" : "No check";
   const hide = (id, off) => $(id).setAttribute("visibility", off ? "hidden" : "visible");
   hide("end-bad", !w); hide("t-bad", !w); hide("end-good", w?.db); hide("t-good", w?.db);
   $("n-bad").textContent = w ? w.to : "";
@@ -206,7 +205,7 @@ async function show() {
 }
 
 function start(data) {
-  setups = ["No Sentinel", data.old_version, data.version];
+  setups = ["Without Sentinel", "With Sentinel"];
   data.attacks.forEach((a) => { a.words = WORDS[a.name] || OTHER; });
   cases = [...data.attacks, ...data.normal];
   const pick = (c, i) => el("button", { type: "button", className: c.words ? "" : "fine", onclick: () => { now.i = i; show(); } }, el("span", { textContent: c.words?.short || plain(c.name), title: plain(c.name) }));
@@ -217,10 +216,10 @@ function start(data) {
 
   const n = data.attacks.length;
   const through = setups.map((_, s) => data.attacks.filter((a) => a.happened[s]).length);
-  $("proof-h").textContent = through[2] ? `${through[2]} of ${n} still get through` : `${n} attacks in. None got through.`;
+  $("proof-h").textContent = through[1] ? `${through[1]} of ${n} still get through` : `${n} attacks in. None got through.`;
   $("scores").append(...setups.map((name, s) => {
     const digits = el("p", { className: "n", textContent: through[s] });
-    const card = el("div", { className: `score ${through[s] ? "" : "clean"}` }, el("h3", { textContent: s ? `Sentinel ${name}` : name }), digits,
+    const card = el("div", { className: `score ${through[s] ? "" : "clean"}` }, el("h3", { textContent: name }), digits,
       el("p", { textContent: `of ${n} attacks got through` }), el("div", { className: "envs", ariaHidden: "true" }));
     for (let i = 0; i < n; i++) {
       const e = svg("svg", { viewBox: "0 0 30 20", class: i < through[s] ? "hit" : "" });

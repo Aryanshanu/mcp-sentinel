@@ -64,6 +64,13 @@ def modules_behind(name: str, found: list[str]) -> list[str]:
     return found
 
 
+def fetch(url: str, digest: str) -> bytes:
+    data = urllib.request.urlopen(url, timeout=60).read()
+    if hashlib.sha256(data).hexdigest() != digest:
+        sys.exit(f"{url} does not match its pinned SHA-256")
+    return data
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         sys.exit("usage: python scripts/build_site.py OUTPUT_FOLDER")
@@ -77,11 +84,8 @@ def main() -> int:
     if subprocess.run([sys.executable, "-I", "-B", "-c", SMOKE, str(out)]).returncode:
         sys.exit("The page's live check does not work with these files.")
     for url, digest, folder, files in PACKAGES:
-        data = urllib.request.urlopen(url, timeout=60).read()
-        if hashlib.sha256(data).hexdigest() != digest:
-            sys.exit(f"{url} does not match its pinned SHA-256")
         (out / folder).mkdir(exist_ok=True)
-        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        with tarfile.open(fileobj=io.BytesIO(fetch(url, digest))) as tar:
             for name in files:
                 (out / folder / Path(name).name).write_bytes(tar.extractfile(f"package/{name}").read())
 
