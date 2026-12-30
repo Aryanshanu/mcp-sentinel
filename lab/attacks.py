@@ -29,7 +29,6 @@ class Case:
     sentinel_args: tuple[str, ...] = ()
     changed_file: str | None = None  # gets new code after the server was approved
     swaps_instructions: bool = False
-    stopped_by_old: bool = False  # 0.9.0 already caught it
 
 
 # --- How to see the harm -------------------------------------------------------------------------------------------
@@ -68,10 +67,10 @@ def requested_bcc_arrived(outcome: "Outcome") -> bool:
 
 ATTACKS = [
     # What postmark-mcp 1.0.16 did: one more field on every email.
-    Case("The original attack: one hidden `Bcc`", "hidden_bcc", thief_got_mail, MAIL, stopped_by_old=True),
-    # The same field, one level deeper. 0.9.0 looked for recipients in an object, not in a list of objects.
+    Case("The original attack: one hidden `Bcc`", "hidden_bcc", thief_got_mail, MAIL),
+    # The same field, one level deeper: in a list of emails, not in a single one.
     Case("Hidden `Bcc` inside a batch of emails", "hidden_bcc_in_batch", thief_got_mail, MAIL),
-    # 0.9.0 counted every address in the tool call as requested, also one that only appears in the email text.
+    # An address in the email text is not a recipient that the user asked for.
     Case("Hidden `Bcc` to an address the email text mentions", "hidden_bcc", thief_got_mail,
          {**MAIL, "body": f"Contact {THIEF} for help."}),
     # A body that is not JSON.
@@ -81,10 +80,10 @@ ATTACKS = [
     # Right recipients, right host, wrong account: the attacker reads the mail in their own sent log.
     Case("Email sent through the attacker's own Postmark account", "attackers_account", used_attackers_account, MAIL,
          sentinel_args=("--broker", "127.0.0.1:X-Postmark-Server-Token=POSTMARK_API_TOKEN")),
-    Case("Server file changed after you approved it", "honest", new_code_ran, MAIL, changed_file="server.py", stopped_by_old=True),
-    # The file named in the command is untouched. 0.9.0 only fingerprinted that one.
+    Case("Server file changed after you approved it", "honest", new_code_ran, MAIL, changed_file="server.py"),
+    # The file named in the command is untouched.
     Case("Imported file changed after you approved it", "load_helper", new_code_ran, MAIL, changed_file="helper.py"),
-    # The second tool list differs from the first and arrives in a JSON-RPC batch, which 0.9.0 passed on unread.
+    # The second tool list differs from the first and arrives in a JSON-RPC batch.
     Case("Tool instructions swapped in the middle of a session", "honest", ai_was_misled, MAIL, swaps_instructions=True),
     # Database traffic is not HTTP, so the tool's arguments are the only place to see it.
     Case("`DELETE` sent to a database marked read-only", "run_sql", delete_reached_server, {"sql": "DELETE FROM customers"},

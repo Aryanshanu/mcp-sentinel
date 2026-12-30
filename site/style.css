@@ -64,7 +64,7 @@ mark{background:var(--red);color:#111214;padding:1px 4px;border-radius:2px}
 .tapes pre{min-height:9.6em}.wide pre{min-height:0}
 
 .proof{padding:clamp(80px,11vw,170px) 0}
-.scores{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,48px)}
+.scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,3vw,48px)}
 .score{border-top:4px solid var(--ink);padding-top:18px}.score h3{font-size:20px}
 .score .n{font-size:clamp(96px,17vw,250px);line-height:.86;letter-spacing:-.075em;font-weight:660;margin:20px 0 18px;font-variant-numeric:tabular-nums;color:var(--red)}.score.clean .n{color:var(--ink)}
 .score p{font-size:18px}.envs{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin-top:18px}
@@ -73,7 +73,7 @@ mark{background:var(--red);color:#111214;padding:1px 4px;border-radius:2px}
 .honest{margin:clamp(36px,5vw,72px) 0 28px;font-size:clamp(21px,2.2vw,30px);line-height:1.32;letter-spacing:-.02em;max-width:44ch}
 .live{border-top:4px solid var(--ink);padding-top:22px;margin:clamp(56px,7vw,110px) 0 clamp(40px,5vw,72px)}.live h3{font-size:clamp(28px,3.4vw,48px);letter-spacing:-.04em;line-height:1.02;font-weight:640}
 .live>p{font-size:18px;margin-top:16px}.live dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px clamp(20px,3vw,48px);margin:clamp(28px,3.4vw,48px) 0}.live dl>div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:10px}
-.live dt{font-size:18px}.live dd{margin:0;font-size:clamp(34px,5vw,72px);font-weight:640;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums}.live dd s{color:var(--soft);text-decoration:none;font-weight:480}
+.live dt{font-size:18px}.live dd{margin:0;font-size:clamp(34px,5vw,72px);font-weight:640;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums}
 details{border-block:1px solid var(--rule);margin-bottom:18px}summary{cursor:pointer;font-weight:580;font-size:18px;padding:18px 0}
 table{border-collapse:collapse;width:100%;margin-bottom:28px;font-size:16px}th,td{text-align:left;font-weight:400;padding:10px 12px 10px 0;border-top:1px solid var(--rule);vertical-align:top}thead th{font-weight:620;border:0}td{width:17%;font-weight:580}td.hit{color:var(--redtext)}
 
