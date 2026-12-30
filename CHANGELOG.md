@@ -44,7 +44,7 @@ with their tests in [docs/AUDIT.md](docs/AUDIT.md).
 - Clients that send `Expect: 100-continue` no longer hang.
 
 ### Proof
-- `scripts/before_after.py` runs the same attacks without Sentinel, on 0.9.0 and on this version. See
+- `scripts/before_after.py` runs the same attacks without Sentinel and with it. See
   [docs/BEFORE_AFTER.md](docs/BEFORE_AFTER.md). The attacks live in [lab/](lab/README.md).
 
 - `scripts/live_test.py` runs published MCP servers on the real internet and a real database. See

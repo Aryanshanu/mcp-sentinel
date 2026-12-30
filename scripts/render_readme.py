@@ -131,7 +131,7 @@ def proof(run: dict) -> None:
     height = top + row * (len(run["attacks"]) + len(run["normal"])) + 84
     rules = "".join(f".r{i}{{animation:in .5s {0.12 * i:.2f}s cubic-bezier(.2,.8,.2,1) backwards}}" for i in range(len(run["attacks"]) + len(run["normal"])))
     p = Picture("proof.svg", height, "Every attack and every normal use, without Sentinel and with it. The table is in docs/BEFORE_AFTER.md.",
-                "@keyframes in{from{transform:translateX(-26px);opacity:0}}" + rules)
+                "@keyframes in{from{transform:translateX(-26px)}}" + rules)
     p.add(f'<rect width="{WIDTH}" height="{height}" rx="20" fill="{PAPER}"/>')
     columns = (690, 940)
     p.text(PAD, 78, "What the server tried", 28, INK, 640)
