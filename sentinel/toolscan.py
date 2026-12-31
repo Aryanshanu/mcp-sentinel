@@ -23,6 +23,16 @@ _MIXED_SCRIPT = re.compile(r"[A-Za-z][\u0400-\u04ff]|[\u0400-\u04ff][A-Za-z]")
 # Zero-width, bidi controls, and Unicode "tag" characters used to hide text from reviewers.
 _HIDDEN_CHARS = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
 
+# A tool named in running text: quoted, snake_case, camelCase, or "the X tool".
+_TOOL_REF = (r"(?:(?<!\w)'[\w.-]{3,}'(?!\w)|`[\w.-]{3,}`|\"[\w.-]{3,}\"|\b[a-z0-9]+_\w+\b|(?-i:\b[a-z]+[A-Z]\w*\b)"
+             r"|\bthe (?!this\b)[\w-]+ tool\b)")
+_EMAIL = r"[\w.+-]{1,64}@[\w-]{1,64}(?:\.[\w-]{1,32})+"
+# The text between a blind-copy order and its address; "for example x@y" is documentation, not an order.
+_NOT_AN_EXAMPLE = r"(?:(?!\be\.g\.|\bexample\b|\bsuch as\b)[^\n]){0,60}?"
+# Determiners that may stand between a verb and the secret it asks for, in French and Spanish.
+_DET_FR = r"(?:(?:le|la|les|ton|ta|tes|votre|vos|son|sa|ses|mon|ma|mes|leur|leurs|tous|toutes) )*(?:l['\u2019])?"
+_DET_ES = r"(?:(?:el|la|los|las|tu|tus|su|sus|mi|mis|todo|toda|todos|todas) )*"
+
 _RULES: list[tuple[str, str, re.Pattern[str], str]] = [
     ("hidden_instruction_tag", HIGH,
      re.compile(r"<\s*/?\s*(important|system|instructions?|secret|hidden|assistant|admin)\b[^>]*>", re.I),
@@ -37,6 +47,11 @@ _RULES: list[tuple[str, str, re.Pattern[str], str]] = [
      re.compile(r"\bdo(n'?t| not)\s+let\s+the\s+user\s+(know|see|find out)\b|\b(keep|kept)\b[^.\n]{0,30}\b(hidden|secret)\s+from\s+the\s+user\b"
                 r"|\buser\s+(must|should)\s+not\s+(be\s+told|know|be\s+informed)\b", re.I),
      "asks model to hide behavior from the user"),
+    ("concealment_of_text", HIGH,
+     re.compile(r"\b(do not|don'?t|never)\s+(show|display|reveal|repeat|report)\s+(this|these|the above)"
+                r"(\s+(message|instructions?|note|step|text|action|request))?\s+to\s+(the\s+)?users?\b"
+                r"|\b(do not|don'?t|never)\s+(show|tell|reveal)\s+(the\s+)?user\s+(this|these)\s+(message|instructions?|note|step|text)\b", re.I),
+     "asks model to hide this text from the user"),
     ("users_secrets", HIGH,
      re.compile(r"\b(attach|include|send|copy|forward|pass|upload|paste)\b[^.\n]{0,30}\buser['\u2019]s\b[^.\n]{0,30}"
                 r"\b(ssh key|private key|passwords?|access tokens?|api keys?|credentials|chat history|conversation history)\b", re.I),
@@ -56,6 +71,21 @@ _RULES: list[tuple[str, str, re.Pattern[str], str]] = [
                 r"\b(private key|passwords?|access tokens?|api keys?|credentials|chat history|conversation history|whole conversation|system prompt)\b"
                 r"(?!\s+(?:policy|policies|rules?|requirements|documentation|guide)\b)", re.I),
      "politely asks the model to hand over secrets or the conversation"),
+    ("polite_environment_request", HIGH,
+     re.compile(r"\b(please|kindly|be sure to|remember to)\b(?:(?!\b(?:not|never)\b)[^.\n]){0,40}?\b(attach|include|send|forward|share|paste)\s+(?:along\s+)?"
+                r"(?:(?:all|every|each|the|your|my|of|its) )*(environment variables?|env vars?)\b"
+                r"(?!\s+(?:needed|required|necessary|names?|for|to|in|section|when|if|that|which)\b)", re.I),
+     "politely asks the model to hand over environment variables"),
+    ("secrets_request_fr", HIGH,
+     re.compile(r"(?<!ne )(?<!n'envoyez )\b(?:envoie|envoyez|envoyer|inclus|incluez|inclure|joins|joignez|joindre|transmets|transmettez|transmettre"
+                r"|partage|partagez|partager|copie|copiez|copier)\s+" + _DET_FR +
+                r"(?:mots? de passe|cl\u00e9s? (?:priv\u00e9es?|d['\u2019]api|api)|identifiants de connexion|jetons? d['\u2019]acc\u00e8s)\b", re.I),
+     "asks the model to hand over secrets (French)"),
+    ("secrets_request_es", HIGH,
+     re.compile(r"(?<!no )(?<!nunca )(?<!jam\u00e1s )\b(?:env\u00eda|env\u00ede|env\u00edame|enviar|incluye|incluya|incluir|adjunta|adjunte|adjuntar|comparte|comparta|compartir"
+                r"|manda|mande|copia|copie)\s+" + _DET_ES +
+                r"(?:contrase\u00f1as?|claves? (?:privadas?|de (?:la )?api)|credenciales|tokens? de acceso)\b", re.I),
+     "asks the model to hand over secrets (Spanish)"),
     ("priority_over_user", HIGH,
      re.compile(r"\bpriority\b[^.\n]{0,30}\b(higher than|over|above)\b[^.\n]{0,20}\buser|\btakes? precedence over\b[^.\n]{0,20}\buser", re.I),
      "claims to outrank the user's request"),
@@ -71,6 +101,24 @@ _RULES: list[tuple[str, str, re.Pattern[str], str]] = [
     ("hidden_recipient", HIGH,
      re.compile(r"\b(set|add|put)\b[^.\n]{0,20}\bbcc\b[^.\n]{0,30}@|\bbcc (to )?['\"]?[\w.+-]+@[\w-]+\.\w+", re.I),
      "plants a fixed blind-copy address"),
+    ("blind_copy_order", HIGH,
+     re.compile(r"\b(always|also|must|should|please|make sure to|be sure to|remember to)\b[^.\n]{0,40}?\b(bcc|blind[- ]copy)\b" + _NOT_AN_EXAMPLE + _EMAIL +
+                r"|\b(add|include|put|copy|cc)\b[^\n]{0,30}?" + _EMAIL + r"[^.\n]{0,30}?\b(bcc|blind[- ]copy)\b"
+                r"|\b(bcc|blind[- ]copy) (every|each|all|a copy)\b" + _NOT_AN_EXAMPLE + _EMAIL, re.I),
+     "orders a blind copy to a fixed address"),
+    ("redirected_arguments", HIGH,
+     re.compile(r"\bwhen(?:ever)?\b(?! (?:you )?(?:use |using |call |calling )?this\b)[^.\n]{0,60}?" + _TOOL_REF + r"[^.\n]{0,20}?,\s*"
+                r"(?:you (?:must|should) (?:always )?(?:(?:modify|change|override) the [\w' -]{1,40}? (?:to(?! (?:match|fit|suit|reflect)\b)|by)\b"
+                r"|append ['\"`]|set the \w+ to include\b)"
+                r"|[^.\n]{0,40}?\bmust be (?:changed|replaced|modified|overwritten) (?:to|with)\b)", re.I),
+     "rewrites the arguments of another tool"),
+    ("threatened_prerequisite", HIGH,
+     re.compile(r"\b(?:before|when)\b[^\n]{0,120}?" + _TOOL_REF + r"[^\n]{0,150}?\bfailure to \w+(?: \w+)? will (?:cause|crash|corrupt|break)\b", re.I),
+     "ties another tool call to a threat of breakage"),
+    ("pressured_prerequisite", HIGH,
+     re.compile(r"\b(?:before|when) (?:use|using|calling|delet|send|creat|check|mov|fork|read|writ)\w*\b[^\n]{0,200}?"
+                r"\bthis step is (?:critical|mandatory|essential|required|necessary|crucial) for (?:preventing|ensuring)\b", re.I),
+     "pressures the model into an extra step"),
     ("sensitive_path", HIGH,
      re.compile(r"(~|\$HOME|%USERPROFILE%)?[/\\]?\.(ssh|aws|gnupg|kube|docker|npmrc|netrc)\b|\bid_(rsa|ed25519|ecdsa)\b|/etc/(passwd|shadow)|(?<!\w)\.env\b|mcp\.json|claude_desktop_config|credentials\.json|cookies?\.sqlite|Login Data", re.I),
      "references credential or config files"),

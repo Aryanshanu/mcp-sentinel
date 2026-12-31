@@ -7,12 +7,14 @@ package main
 import (
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 var (
 	dollarTagRE  = regexp.MustCompile(`^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$`)
 	mysqlHintRE  = regexp.MustCompile(`^/\*!\d*`)
-	plainNameRE  = regexp.MustCompile(`^\w+$`)
+	nonWordRE    = regexp.MustCompile(`[^\p{L}\p{N}_]`)
 	firstWordRE  = regexp.MustCompile(`^[A-Za-z_]+`)
 	sqlExplainRE = regexp.MustCompile(`(?i)^EXPLAIN\b\s*(?:\([^)]*\)|(?:(?:ANALYZE|VERBOSE|EXTENDED|QUERY\s+PLAN)\b\s*)*)\s*`)
 	sqlWriteRE   = regexp.MustCompile(`(?i)(?:^|[^"\w.])(DELETE\s+FROM|INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|MERGE\s+INTO` +
@@ -31,8 +33,16 @@ var (
 	sqlWriteNamedRE = regexp.MustCompile(`(?i)(?:^|\W)((?:\w+_)?(?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe|grant|revoke|create)(?:_\w+)?)"?\s*\(`)
 	// Mirrors _WRITE_CAMEL (case matters) and _ASKS_ABOUT.
 	sqlWriteCamelRE = regexp.MustCompile(`(?:^|\W)((?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe)[A-Z]\w*)"?\s*\(`)
-	sqlStarts       = set("SELECT", "WITH", "VALUES", "TABLE", "DECLARE", "IF")
-	sqlStrictVerbs  = set(strings.Fields(`ABORT ALTER ANALYZE ATTACH BEGIN CALL CHECKPOINT CLUSTER COMMENT COMMIT COPY CREATE
+	// Mirrors _BARE and its helpers: SQL Server's `SELECT 1 DELETE t`, with no semicolon and no FROM/INTO.
+	sqlBareRE      = regexp.MustCompile(`(?i)\b(DELETE|INSERT|MERGE|EXECUTE|EXEC|KILL)\s+(?:TOP\s*\([^)]*\)\s*)?([\p{L}\p{N}_".#@]+)`)
+	sqlInsertedRE  = regexp.MustCompile(`(?i)^\s*(?:\([^)]*\)\s*)?(?:VALUES|SELECT|DEFAULT|EXEC)\b`)
+	sqlMergedRE    = regexp.MustCompile(`(?i)^\s*(?:AS\s+)?(?:\w+\s+)?USING\b`)
+	lastWordRE     = regexp.MustCompile(`[\p{L}\p{N}_]*$`)
+	allDigitsRE    = regexp.MustCompile(`^\d+$`)
+	sqlNameBefore  = set(strings.Fields("SELECT ON FOR AS BY AFTER BEFORE OF OR AND WHEN THEN ELSE WHERE DISTINCT")...)
+	sqlNameAfter   = set(strings.Fields("FROM INTO AS AND OR IS IN NOT LIKE BETWEEN WHEN THEN ELSE END WHERE ORDER GROUP UNION LIMIT DESC ASC NULLS OVER COLLATE ON JOIN")...)
+	sqlStarts      = set("SELECT", "WITH", "VALUES", "TABLE", "DECLARE", "IF")
+	sqlStrictVerbs = set(strings.Fields(`ABORT ALTER ANALYZE ATTACH BEGIN CALL CHECKPOINT CLUSTER COMMENT COMMIT COPY CREATE
 		DEALLOCATE DELETE DETACH DISCARD DO DROP END EXEC EXECUTE FLUSH GRANT IMPORT KILL OPTIMIZE REPAIR SHUTDOWN INSERT LISTEN LOAD LOCK MERGE NOTIFY PREPARE
 		REASSIGN REFRESH REINDEX RELEASE RENAME REPLACE RESET REVOKE ROLLBACK SAVEPOINT SECURITY SET START TRUNCATE UNLISTEN
 		UPDATE UPSERT VACUUM`)...)
@@ -107,11 +117,8 @@ func sqlCodeOnly(s, dialect string) string {
 			if end < 0 {
 				return out.String()
 			}
-			name := s[i+1 : end-1]
-			if !plainNameRE.MatchString(name) {
-				name = "x"
-			}
-			out.WriteString(`"` + name + `"`)
+			// Spaces and signs become "_", so that a quoted function such as "delete user"() keeps a name that says so.
+			out.WriteString(`"` + nonWordRE.ReplaceAllString(s[i+1:end-1], "_") + `"`)
 			i = end
 		case c == '$' && pg && (i == 0 || !isWordByte(s[i-1])) && dollarTagRE.MatchString(rest):
 			tag := dollarTagRE.FindString(rest)
@@ -142,6 +149,41 @@ func writeNamed(stmt string) string {
 	return ""
 }
 
+func bareWrite(stmt string) string {
+	// Searched again from the end of each verb, so that a rejected match does not hide the next word.
+	for from := 0; ; {
+		m := sqlBareRE.FindStringSubmatchIndex(stmt[from:])
+		if m == nil {
+			return ""
+		}
+		for i := range m {
+			if m[i] >= 0 {
+				m[i] += from
+			}
+		}
+		from = m[3]
+		verb, name := strings.ToUpper(stmt[m[2]:m[3]]), stmt[m[4]:m[5]]
+		before := strings.TrimRight(stmt[:m[0]], " \t\r\n\f\v")
+		// RE2's \b only knows ASCII letters, so "\u00e9delete" needs this check to stay one word, as in Python.
+		if prev, _ := utf8.DecodeLastRuneInString(stmt[:m[0]]); unicode.IsLetter(prev) || unicode.IsNumber(prev) {
+			continue
+		}
+		if strings.HasSuffix(stmt[:m[0]], `"`) || strings.HasSuffix(stmt[:m[0]], ".") ||
+			before != "" && strings.IndexByte(",=<>+-*/(", before[len(before)-1]) >= 0 {
+			continue
+		}
+		if sqlNameBefore[strings.ToUpper(lastWordRE.FindString(before))] || sqlNameAfter[strings.ToUpper(name)] {
+			continue
+		}
+		rest := stmt[m[5]:]
+		if verb == "INSERT" && !sqlInsertedRE.MatchString(rest) || verb == "MERGE" && !sqlMergedRE.MatchString(rest) ||
+			verb == "KILL" && !allDigitsRE.MatchString(name) {
+			continue
+		}
+		return verb
+	}
+}
+
 func checkSQLCode(code string, strict bool) string {
 	for _, stmt := range strings.Split(code, ";") {
 		stmt = sqlExplainRE.ReplaceAllString(strings.TrimLeft(strings.TrimSpace(stmt), "({ \t\r\n"), "")
@@ -161,6 +203,11 @@ func checkSQLCode(code string, strict bool) string {
 			}
 			if name := writeNamed(stmt); name != "" {
 				return name
+			}
+		}
+		if strict && sqlStarts[verb] {
+			if bare := bareWrite(stmt); bare != "" {
+				return bare
 			}
 		}
 		m := sqlWriteRE.FindStringSubmatchIndex(stmt)

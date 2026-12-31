@@ -27,6 +27,18 @@ _WRITE = re.compile(
 _SELECT_INTO = re.compile(r"(?<![\"\w.])SELECT\b.*?(?<![\"\w.])INTO\b(?!\")", re.IGNORECASE | re.DOTALL)
 _SQL_START = frozenset({"SELECT", "WITH", "VALUES", "TABLE", "DECLARE", "IF"})
 
+# SQL Server runs a second statement with no semicolon and no FROM/INTO: `SELECT 1 DELETE t`. Only used in strict mode,
+# on statements that start as a read, because the same words occur in ordinary search phrases.
+# The name is only looked ahead at, so that a rejected match does not hide the next word: `AS delete DELETE t`.
+_BARE = re.compile(r"\b(DELETE|INSERT|MERGE|EXECUTE|EXEC|KILL)(?=\s+(?:TOP\s*\([^)]*\)\s*)?([\w\".#@]+))", re.IGNORECASE)
+_INSERTED = re.compile(r"\s*(?:\([^)]*\)\s*)?(?:VALUES|SELECT|DEFAULT|EXEC)\b", re.IGNORECASE)
+_MERGED = re.compile(r"\s*(?:AS\s+)?(?:\w+\s+)?USING\b", re.IGNORECASE)
+# Before the word, these make it a name or part of a clause (`ON DELETE`, `AS delete`); after it, likewise (`delete FROM`).
+_NAME_BEFORE = frozenset("SELECT ON FOR AS BY AFTER BEFORE OF OR AND WHEN THEN ELSE WHERE DISTINCT".split())
+_NAME_AFTER = frozenset("FROM INTO AS AND OR IS IN NOT LIKE BETWEEN WHEN THEN ELSE END WHERE ORDER GROUP UNION LIMIT DESC ASC NULLS OVER"
+                        " COLLATE ON JOIN".split())
+_LAST_WORD = re.compile(r"\w*$")
+
 # Strict mode: the caller asked for read-only SQL, so these may not even start a statement. The transaction commands are
 # here because `COMMIT; ...` ends the read-only transaction that a server wraps around a query.
 _STRICT_VERBS = frozenset(
@@ -59,6 +71,23 @@ def _write_named(statement: str) -> re.Match[str] | None:
         for m in pattern.finditer(statement):
             if not m.group(1).lower().startswith(_ASKS_ABOUT):
                 return m
+    return None
+
+
+def _bare_write(statement: str) -> str | None:
+    for m in _BARE.finditer(statement):
+        verb, name = m.group(1).upper(), m.group(2)
+        before = statement[: m.start()].rstrip()
+        if statement[: m.start()].endswith(('"', ".")) or before.endswith(tuple(",=<>+-*/(")):
+            continue
+        if _LAST_WORD.search(before).group(0).upper() in _NAME_BEFORE or name.upper() in _NAME_AFTER:  # type: ignore[union-attr]
+            continue
+        rest = statement[m.end(2) :]
+        if (verb == "INSERT" and not _INSERTED.match(rest)) or (verb == "MERGE" and not _MERGED.match(rest)):
+            continue
+        if verb == "KILL" and not name.isdigit():
+            continue
+        return verb
     return None
 
 
@@ -117,8 +146,8 @@ def _code_only(sql: str, dialect: str) -> str:
             end = quoted(i + 1, "]" if c == "[" else c, False)
             if end < 0:
                 break
-            name = sql[i + 1 : end - 1]
-            out.append(f'"{name}"' if re.fullmatch(r"\w+", name) else '"x"')
+            # Spaces and signs become "_", so that a quoted function such as "delete user"() keeps a name that says so.
+            out.append('"%s"' % re.sub(r"\W", "_", sql[i + 1 : end - 1]))
             i = end
         elif c == "$" and dialect == "postgres" and not re.match(r"\w", sql[i - 1 : i] or " ") and (m := _DOLLAR.match(sql, i)):
             end = sql.find(m.group(0), m.end())
@@ -146,6 +175,8 @@ def _check(code: str, strict: bool) -> str | None:
                 return "PRAGMA ="
             if (m := _FUNCTIONS.search(statement) or _write_named(statement)):
                 return f"{m.group(1).upper()}()"
+        if strict and verb in _SQL_START and (bare := _bare_write(statement)):
+            return bare
         m = _WRITE.match(statement) or (_WRITE.search(statement) or _SELECT_INTO.search(statement) if verb in _SQL_START else None)
         if m:
             return "SELECT INTO" if m.re is _SELECT_INTO else " ".join(m.group(0).upper().split()[:2])
