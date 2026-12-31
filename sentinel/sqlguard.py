@@ -42,6 +42,13 @@ _FUNCTIONS = re.compile(
     re.IGNORECASE,
 )
 
+# Custom functions whose names say they write, e.g. my_delete_all(). Only used in strict mode, and only a name
+# heuristic: a function called tidy() that deletes rows still passes, so the database account must be read-only.
+_WRITE_NAMED = re.compile(
+    r"(?<!\w)\"?((?:\w+_)?(?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe|grant|revoke|create)(?:_\w+)?)\"?\s*\(",
+    re.IGNORECASE,
+)
+
 
 def _code_only(sql: str, dialect: str) -> str:
     """The text without comments and with every string literal emptied, as `dialect` would read it. Reading stops at an
@@ -125,7 +132,7 @@ def _check(code: str, strict: bool) -> str | None:
                 return verb
             if verb == "PRAGMA" and "=" in statement:
                 return "PRAGMA ="
-            if (m := _FUNCTIONS.search(statement)):
+            if (m := _FUNCTIONS.search(statement) or _WRITE_NAMED.search(statement)):
                 return f"{m.group(1).upper()}()"
         m = _WRITE.match(statement) or (_WRITE.search(statement) or _SELECT_INTO.search(statement) if verb in _SQL_START else None)
         if m:

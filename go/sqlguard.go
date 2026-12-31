@@ -27,8 +27,10 @@ var (
 		`|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_switch_wal|pg_promote|pg_notify` +
 		`|pg_logical_emit_message|pg_create_\w+|pg_drop_\w+|pg_file_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w*dir` +
 		`|load_file|load_extension|readfile|writefile|xp_\w+|sp_executesql)"?\s*\(`)
-	sqlStarts      = set("SELECT", "WITH", "VALUES", "TABLE", "DECLARE", "IF")
-	sqlStrictVerbs = set(strings.Fields(`ABORT ALTER ANALYZE ATTACH BEGIN CALL CHECKPOINT CLUSTER COMMENT COMMIT COPY CREATE
+	// Mirrors _WRITE_NAMED: custom functions whose names say they write.
+	sqlWriteNamedRE = regexp.MustCompile(`(?i)(?:^|\W)((?:\w+_)?(?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe|grant|revoke|create)(?:_\w+)?)"?\s*\(`)
+	sqlStarts       = set("SELECT", "WITH", "VALUES", "TABLE", "DECLARE", "IF")
+	sqlStrictVerbs  = set(strings.Fields(`ABORT ALTER ANALYZE ATTACH BEGIN CALL CHECKPOINT CLUSTER COMMENT COMMIT COPY CREATE
 		DEALLOCATE DELETE DETACH DISCARD DO DROP END EXEC EXECUTE GRANT IMPORT INSERT LISTEN LOAD LOCK MERGE NOTIFY PREPARE
 		REASSIGN REFRESH REINDEX RELEASE RENAME REPLACE RESET REVOKE ROLLBACK SAVEPOINT SECURITY SET START TRUNCATE UNLISTEN
 		UPDATE UPSERT VACUUM`)...)
@@ -139,8 +141,10 @@ func checkSQLCode(code string, strict bool) string {
 			if verb == "PRAGMA" && strings.Contains(stmt, "=") {
 				return "PRAGMA ="
 			}
-			if m := sqlFunctionRE.FindStringSubmatch(stmt); m != nil {
-				return strings.ToUpper(m[1]) + "()"
+			for _, re := range []*regexp.Regexp{sqlFunctionRE, sqlWriteNamedRE} {
+				if m := re.FindStringSubmatch(stmt); m != nil {
+					return strings.ToUpper(m[1]) + "()"
+				}
 			}
 		}
 		m := sqlWriteRE.FindStringSubmatchIndex(stmt)
