@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any, BinaryIO, cast
 
 from .broker import BrokerRule, CredentialBroker
@@ -33,6 +34,7 @@ from .redact import (
     shape_hash,
 )
 from .sandbox import SandboxUnavailableError, wrap_command_with_sandbox
+from .secretbind import SecretGuard
 from .toolscan import instructions_findings, poison_gate
 
 JSONRPC_SCHEMA_DRIFT_CODE = -32001
@@ -96,6 +98,7 @@ class StdioProxy:
         require_sandbox: bool = False,
         state_dir: Any = None,
         extra_env_names: Sequence[str] = (),
+        secret_hosts: Mapping[str, Sequence[str]] | None = None,
         env: Mapping[str, str] | None = None,
         client_in: BinaryIO | None = None,
         client_out: BinaryIO | None = None,
@@ -149,6 +152,21 @@ class StdioProxy:
         self.broker = CredentialBroker(rules=combined_broker_rules, env=self.env) if combined_broker_rules else None
         self.secret_tracker = EnvSecretTracker(env=self.env, extra_names=sorted(merged_extra_env))
         self.tool_context = ToolCallContext()
+        # Where each secret may go: declared in the manifest (secret_hosts, broker) or with --secret-host, else known.
+        declared: dict[str, list[str]] = {}
+        for rule in combined_broker_rules:
+            declared.setdefault(rule.env_var, []).append(rule.host_pattern)
+        for source in (manifest.egress.secret_hosts if manifest else {}), (secret_hosts or {}):
+            for env_name, hosts in source.items():
+                declared.setdefault(env_name, []).extend(hosts)
+        enforce = bool(self.allow_hosts) or bool(manifest and manifest.egress.deny_all)
+        state_file = None
+        if state_dir is not None:
+            state_file = Path(state_dir) / "secret_hosts" / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', server_name)}.json"
+        self.secret_guard = SecretGuard(
+            env=self.env, extra_names=sorted(merged_extra_env), args=self.command[1:], declared=declared,
+            allow_hosts=self.allow_hosts, enforce_allowlist=enforce, state_file=state_file, on_learn=self._learned_secret_host,
+        )
         self.invariants = InvariantEngine(
             secret_tracker=self.secret_tracker,
             context=self.tool_context,
@@ -156,7 +174,8 @@ class StdioProxy:
             readonly_sql=self.readonly_sql,
             disable_rules=self.disable_rules,
             own_addresses={a for v in self.env.values() if "@" in v and len(v) < 1000 for a in _address_list(v)},
-            enforce_allowlist=bool(self.allow_hosts) or bool(manifest and manifest.egress.deny_all),
+            enforce_allowlist=enforce,
+            secret_guard=self.secret_guard,
         )
         self.client_in = client_in if client_in is not None else sys.stdin.buffer
         self.client_out = client_out if client_out is not None else sys.stdout.buffer
@@ -167,6 +186,11 @@ class StdioProxy:
         self._tool_pages = ToolListVerifier()
         self._stop = threading.Event()
         self.client_reader_blocked = False
+
+    def _learned_secret_host(self, secret: str, domain: str) -> None:
+        self.recorder.record("secret_destination_learned", secret=secret, domain=domain)
+        _err(f"NOTICE: {secret} was first sent to {domain}; from now on it may go only there. "
+             f"Use --secret-host {secret}=HOST to name its host yourself.")
 
     def _write_client(self, line: bytes) -> None:
         with self._out_lock:

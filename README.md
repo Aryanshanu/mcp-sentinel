@@ -210,16 +210,24 @@ A security tool that hides its limits is a risk of its own. The four that matter
   put text from your files into an email that you did ask for. Pinning detects change; it does not judge the first version.
 - **An AI that has been tricked itself.** Sentinel trusts what your AI asks for. If a hidden order makes the AI name a stranger, the
   email goes out. Keep your AI app's confirmation for sending and paying switched on.
-- **Without a host allowlist** a server may send data to any host. Always use `--manifest` or `--allow-host`.
+- **Without a host allowlist** a server may send data to any host. Secrets are the exception: each may go only to its own
+  hosts, in any header (also `Authorization` and cookies), the URL or the body. But a secret Sentinel cannot place (no known
+  format, no known variable name, not declared with `--secret-host`) belongs to the first site it is sent to, even if that is
+  the attacker's. Always use `--manifest` or `--allow-host`.
 
 <details>
-<summary><b>12 more known limits</b></summary>
+<summary><b>13 more known limits</b></summary>
 <br>
 
 - **Linux needs `bwrap` and `pasta`** for full network isolation. Without `pasta`, a server can bypass the proxy. Use
   `--require-sandbox` to refuse to run without a sandbox, and check `sandbox-status` for "Net isolation: hard".
   Ubuntu 24.04+ blocks the user namespaces that both need, unless you allow them.
-- **A secret that is reversed or split** over several requests can pass the secret check. Base64, hex and URL encoding are caught.
+- **Some ways of hiding a secret still pass**: encodings other than base64, hex and URL encoding (base32, for example), pieces
+  shorter than 10 characters with other values between them in the same field, and encryption. Reversed, case-changed, split
+  and partly sent secrets are caught. Sent one character per request, the first 13 characters of a GitHub token get out before
+  the block.
+- **A secret's value in a URL or body is blocked even on its own host**, for example a Telegram bot token in the URL path or an
+  OAuth client secret in a token request. Use `--disable-rule env_secret_leak` for such a server.
 - **An allowed host can be reached on any port**, and `*.example.com` allows every subdomain.
 - **Files outside the known credential folders stay readable**, also in the sandbox. A profile's `read_paths` is not enforced yet.
 - **Questions from a server to you or the model** (sampling and elicitation) go to your client unchecked. So does what a tool returns.
@@ -243,6 +251,9 @@ The full table of attacks, controls and gaps is in [docs/THREAT_MODEL.md](docs/T
 - A second round of probing added: camelCase names such as `deleteUser()`, commands such as `KILL` and `FLUSH`, reworded or disguised hidden instructions, and `blind_copy` fields.
 - The same round removed false blocks: PostgreSQL's `has_update_privilege()`, and ordinary sentences such as "Please add your API key in the settings."
 - Then: `SELECT 1 DELETE t` and quoted function names with spaces (Python and Go), and blind-copy orders and French or Spanish password requests inside a description (Python).
+- Secrets go only to their own hosts (`secret_destination`, Python and Go): a GitHub token only to GitHub, keys named in the
+  manifest's `egress.secret_hosts` or with `--secret-host ENV=HOST` only there, and an unknown secret only to the first site it is used with.
+  On 48 exfiltration attempts, 45 are now blocked (10 before), and 34 of 36 honest calls pass (30 before). [Details](BENCHMARKS.md#secrets-sent-to-the-wrong-host).
 - A small learned scorer now reads descriptions next to the phrase rules, in English, German, Hindi, French and Spanish, after undoing
   Unicode disguises. Crafted text that took 1.6 s per 100 KB to scan now takes about 0.4 s. `SELECT delete FROM t` is no longer blocked.
 - Still not caught by the description scanner: a tool that claims another tool's job, requests framed as what users expect, and many

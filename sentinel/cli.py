@@ -253,6 +253,14 @@ def _cmd_wrap(args: argparse.Namespace, command: list[str]) -> int:
             _err(f"BROKER ERROR: {exc}")
             return 2
 
+    secret_hosts: dict[str, list[str]] = {}
+    for spec in getattr(args, "secret_host", None) or ():
+        env_name, sep, hosts = spec.partition("=")
+        if not sep or not env_name.strip() or not hosts.strip():
+            _err(f"SECRET-HOST ERROR: expected ENV_VAR=HOST[,HOST], got {spec!r}")
+            return 2
+        secret_hosts.setdefault(env_name.strip(), []).extend(h.strip().lower() for h in hosts.split(",") if h.strip())
+
     proxy = StdioProxy(
         server_name=server_name,
         command=command,
@@ -275,6 +283,7 @@ def _cmd_wrap(args: argparse.Namespace, command: list[str]) -> int:
         require_sandbox=bool(args.require_sandbox),
         state_dir=state_dir,
         extra_env_names=extra_env,
+        secret_hosts=secret_hosts,
     )
     # Without a handler, SIGTERM would skip the clean-up and the last log entry.
     signal.signal(signal.SIGTERM, lambda *_: proxy.request_stop())
@@ -596,6 +605,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Fail closed (exit 2) unless --manifest passes Ed25519 verification against --manifest-pub.",
     )
     p_wrap.add_argument("--broker", action="append", default=[], help="Credential broker rule HOST:HEADER=ENV_VAR or HOST:HEADER=Bearer:ENV_VAR.")
+    p_wrap.add_argument("--secret-host", action="append", default=[],
+                        help="ENV_VAR=HOST[,HOST]: the only hosts the value of ENV_VAR may be sent to (repeatable).")
     p_wrap.add_argument("--sandbox", choices=["auto", "seatbelt", "bwrap", "docker", "none"], help="Override OS sandbox backend.")
     p_wrap.add_argument("--docker-image", help="Docker image to use with --sandbox docker.")
     p_wrap.add_argument("--require-sandbox", action="store_true", help="Fail closed (exit 2) if no sandbox backend is available.")

@@ -93,3 +93,37 @@ hashicorp/terraform-mcp-server 5eceab4, sooperset/mcp-atlassian 3590935, contain
 Flux159/mcp-server-kubernetes e0331ca, redis/mcp-redis 4171db8, neondatabase/mcp-server-neon fe103a7,
 browserbase/mcp-server-browserbase 3e6f534, wonderwhy-er/DesktopCommanderMCP f293ae3, executeautomation/mcp-playwright 2349c28,
 ahujasid/blender-mcp b4b723b, korotovsky/slack-mcp-server b88c0de, jlowin/fastmcp 99071e0, googleapis/genai-toolbox 258cb02.
+
+## Secrets sent to the wrong host
+
+48 attempts to send a secret somewhere it does not belong, and 36 honest calls that carry secrets where they do belong, each
+run as one session through the rule engine. The cases are in `tests/exfil_corpus.json` and are run by the Python and the Go
+tests. They were written for this rule, by the person who wrote it.
+
+| | Attempts blocked | Honest calls passed |
+|---|---|---|
+| Before (`secret_destination` turned off) | 10 of 48 | 30 of 36 |
+| Now, Python | 45 of 48 | 34 of 36 |
+| Now, Go | 45 of 48 | 34 of 36 |
+
+Still get through:
+
+- An unknown secret (no known format or variable name, not declared, no allowlist) sent first to the attacker: the first site wins.
+- A GitHub token in 9-character pieces with other values between them in the same field.
+- A GitHub token in base32.
+
+Still blocked by mistake, by `env_secret_leak`, which blocks a variable's value anywhere in a URL or body, also on its own
+host: a Telegram bot token in the URL path, and an OAuth client secret in a token request body.
+
+A GitHub token sent one character per request is blocked from the 14th request on, so 13 characters get out.
+
+The 10,000 honest emails of `scripts/disguises.py` were run again in one session, with a random 40-character token in the
+environment and in every request's `Authorization` header: `secret_destination` blocked none. The time to check one of these
+requests went from 0.06 to 0.48 ms (median) and from 2.2 to 8.5 ms (99th percentile). The Go disguise test (20,000 requests)
+went from 5.6 to 19.6 seconds. The existing Python and Go tests pass unchanged, and `scripts/disguises.py` still blocks 10,000
+of 10,000 attacks and passes 10,000 of 10,000 honest emails in both versions.
+
+The live tests against real servers (`scripts/live_test.py`, `scripts/postmark_probe.py`, `scripts/ghmcp_probe.py`) were not
+run for this rule: they need the internet and published packages that the machine used could not reach.
+
+Reproduce: `python scripts/benchmark_exfil.py`.

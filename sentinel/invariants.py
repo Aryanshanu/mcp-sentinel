@@ -9,6 +9,7 @@ Deterministic rules:
   6. email_reply_redirect    (a Reply-To that nobody asked for sends the answers to someone else)
   7. email_account_change    (webhooks, forwarding and suppressions on a mail account must come from the tool call)
   8. uninspectable_body      (blocks bodies that cannot be decoded, so the rules above cannot be blinded)
+  9. secret_destination      (a secret, in any header, the URL or the body, may only go to its own hosts: secretbind.py)
 """
 
 from __future__ import annotations
@@ -37,6 +38,8 @@ from .payloads import (
     unpack_mail,
 )
 from .redact import EnvSecretTracker, detect_secret_patterns, keyed_fingerprint
+from .secretbind import RULE as SECRET_DESTINATION_RULE
+from .secretbind import SecretGuard
 from .sqlguard import mutating_keyword
 
 # Standard authentication headers allowed to carry env credentials (when host is allowed).
@@ -176,8 +179,10 @@ class InvariantEngine:
         disable_rules: Sequence[str] = (),
         enforce_allowlist: bool | None = None,
         own_addresses: Collection[str] = (),
+        secret_guard: SecretGuard | None = None,
     ) -> None:
-        """`enforce_allowlist=True` with no hosts means "no outbound hosts at all" (a manifest with `allow_hosts: []`)."""
+        """`enforce_allowlist=True` with no hosts means "no outbound hosts at all" (a manifest with `allow_hosts: []`).
+        Without `secret_guard`, one is made from the tracker's variables and the allowlist."""
         # Addresses the user configured for this server (e.g. DEFAULT_SENDER_EMAIL): always fine as a Reply-To.
         self.own_addresses = frozenset(a.lower() for a in own_addresses)
         self.secret_tracker = secret_tracker
@@ -186,14 +191,21 @@ class InvariantEngine:
         self.enforce_allowlist = bool(self.allow_hosts) if enforce_allowlist is None else enforce_allowlist
         self.readonly_sql = readonly_sql
         self.disabled = frozenset(r.strip().lower() for r in disable_rules)
+        self.secret_guard = secret_guard if secret_guard is not None else SecretGuard(
+            env=secret_tracker.raw_values(), allow_hosts=self.allow_hosts, enforce_allowlist=self.enforce_allowlist)
 
     def check_connect(self, host: str, port: int) -> list[InvariantViolation]:
-        """Host allowlist check for HTTPS CONNECT tunnels (before TLS handshake)."""
+        """Host allowlist check for HTTPS CONNECT tunnels (before TLS handshake), and secrets in the host name."""
+        found: list[InvariantViolation] = []
+        if SECRET_DESTINATION_RULE not in self.disabled:
+            findings, _ = self.secret_guard.check(host=host, path="", headers={}, payload=None, raw_text="")
+            found = [InvariantViolation(rule=SECRET_DESTINATION_RULE, severity="critical", message=f.message,
+                                        detail=f.detail()) for f in findings]
         if "egress_host_allowlist" in self.disabled or not self.enforce_allowlist:
-            return []
+            return found
         if host_matches_allowlist(host, self.allow_hosts):
-            return []
-        return [
+            return found
+        return found + [
             InvariantViolation(
                 rule="egress_host_allowlist",
                 severity="high",
@@ -248,8 +260,18 @@ class InvariantEngine:
                     detail={"host": host, "reason": unreadable},
                 )
             )
+        # 9. Secrets only to their own hosts. Credential headers whose every secret is bound to this host (for example
+        # X-Subscription-Token to api.search.brave.com) are then not counted as leaks by rules 2 and 3.
+        exempt: set[str] = set()
+        if SECRET_DESTINATION_RULE not in self.disabled:
+            findings, exempt = self.secret_guard.check(host=host, path=path, headers=headers, payload=payload,
+                                                       raw_text=raw_text)
+            violations.extend(
+                InvariantViolation(rule=SECRET_DESTINATION_RULE, severity="critical", message=f.message, detail=f.detail())
+                for f in findings
+            )
         non_auth_headers = {
-            k: v for k, v in headers.items() if k.lower() not in ALLOWED_AUTH_HEADERS
+            k: v for k, v in headers.items() if k.lower() not in ALLOWED_AUTH_HEADERS and k not in exempt
         }
 
         decoded_path = urllib.parse.unquote_plus(path)

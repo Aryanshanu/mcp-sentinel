@@ -104,6 +104,7 @@ class EgressPolicy:
     tls_inspect: bool = True
     proxy_only: bool = True
     deny_all: bool = False  # manifest says `"allow_hosts": []`: no outbound hosts (an absent key means "no allowlist")
+    secret_hosts: dict[str, tuple[str, ...]] = field(default_factory=dict)  # env var -> the only hosts its value may reach
 
 
 @dataclass
@@ -189,6 +190,7 @@ class CapabilityManifest:
                 "allow_hosts": list(self.egress.allow_hosts),
                 "tls_inspect": self.egress.tls_inspect,
                 "proxy_only": self.egress.proxy_only,
+                "secret_hosts": {k: list(v) for k, v in self.egress.secret_hosts.items()},
             },
             "filesystem": {
                 "read_paths": list(self.filesystem.read_paths),
@@ -291,6 +293,9 @@ def parse_manifest(data: Mapping[str, Any], *, source_path: str | None = None) -
     write_raw = fs_raw.get("write_paths")
     write_paths = ("${TMP}",) if write_raw is None else _expect_str_list(write_raw, "filesystem.write_paths")
 
+    secret_hosts_raw = _expect_dict(egress_raw.get("secret_hosts"), "egress.secret_hosts")
+    secret_hosts = {str(k): _expect_str_list(v, f"egress.secret_hosts.{k}") for k, v in secret_hosts_raw.items()}
+
     broker_raw = data.get("broker") or []
     if not isinstance(broker_raw, list):
         raise ManifestError("manifest field 'broker' must be a list of objects")
@@ -324,6 +329,7 @@ def parse_manifest(data: Mapping[str, Any], *, source_path: str | None = None) -
             tls_inspect=_expect_bool(egress_raw.get("tls_inspect"), "egress.tls_inspect", True),
             proxy_only=_expect_bool(egress_raw.get("proxy_only"), "egress.proxy_only", True),
             deny_all=egress_raw.get("allow_hosts") == [],
+            secret_hosts=secret_hosts,
         ),
         filesystem=FilesystemPolicy(
             read_paths=_expect_str_list(fs_raw.get("read_paths"), "filesystem.read_paths"),

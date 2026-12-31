@@ -433,7 +433,8 @@ type GoManifest struct {
 	SchemaVersion int    `json:"schema_version"`
 	Name          string `json:"name"`
 	Egress        struct {
-		AllowHosts []string `json:"allow_hosts"`
+		AllowHosts  []string            `json:"allow_hosts"`
+		SecretHosts map[string][]string `json:"secret_hosts"`
 	} `json:"egress"`
 	Env struct {
 		AllowNames []string `json:"allow_names"`
@@ -889,7 +890,13 @@ type EgressProxy struct {
 	upstreamCA  *x509.CertPool
 	// Addresses the user configured for this server (e.g. DEFAULT_SENDER_EMAIL): always fine as a Reply-To.
 	ownAddresses map[string]bool
+	guard        *secretGuard // where each secret may go (secretbind.go)
 	done         chan struct{}
+}
+
+// configureSecrets rebuilds the secret guard with the server's arguments, the declared secret hosts and the final allowlist.
+func (ep *EgressProxy) configureSecrets(envMap map[string]string, args []string, declared map[string][]string) {
+	ep.guard = newSecretGuard(envMap, args, declared, ep.allowHosts, ep.denyAll || len(ep.allowHosts) > 0)
 }
 
 // encodedForms returns the secret itself and how it looks inside hex and base64 text (all three base64 alignments, without
@@ -951,6 +958,7 @@ func newEgressProxy(ctx *ActiveContext, broker *CredentialBroker, recorder *Reco
 		envSecrets:   secrets,
 		upstreamCA:   pool,
 		ownAddresses: own,
+		guard:        newSecretGuard(envMap, nil, nil, allowHosts, len(allowHosts) > 0),
 		done:         make(chan struct{}),
 	}
 	go ep.serve()
@@ -1030,6 +1038,12 @@ func (ep *EgressProxy) checkAndBroker(method, host, rawPath string, hdr http.Hea
 			Message: fmt.Sprintf("request to '%s' blocked because its body cannot be inspected: %v", host, err),
 		})
 	}
+	// Secrets only to their own hosts. Credential headers whose every secret is bound to this host are then not counted
+	// as leaks by the two checks below.
+	findings, exempt := ep.guard.check(host, rawPath, hdr, p)
+	for _, f := range findings {
+		violations = append(violations, InvariantViolation{Rule: secretRule, Message: f.message()})
+	}
 	bodyStr := string(body) + "\n" + p.text
 	decodedPath := rawPath
 	if u, uerr := url.QueryUnescape(rawPath); uerr == nil {
@@ -1043,7 +1057,7 @@ func (ep *EgressProxy) checkAndBroker(method, host, rawPath string, hdr http.Hea
 			})
 		}
 		for hk, hvs := range hdr {
-			if authHeaders[strings.ToLower(hk)] {
+			if authHeaders[strings.ToLower(hk)] || exempt[strings.ToLower(hk)] {
 				continue
 			}
 			for _, hv := range hvs {
@@ -1062,7 +1076,7 @@ func (ep *EgressProxy) checkAndBroker(method, host, rawPath string, hdr http.Hea
 	nonAuthBuf.WriteString(decodedPath)
 	nonAuthBuf.WriteByte('\n')
 	for hk, hvs := range hdr {
-		if authHeaders[strings.ToLower(hk)] {
+		if authHeaders[strings.ToLower(hk)] || exempt[strings.ToLower(hk)] {
 			continue
 		}
 		for _, hv := range hvs {
@@ -1221,8 +1235,14 @@ func (ep *EgressProxy) handleConnect(client net.Conn, authority string) {
 		host = authority
 		port = "443"
 	}
+	var v []InvariantViolation
+	if findings, _ := ep.guard.check(host, "", nil, payload{kind: "empty"}); len(findings) > 0 {
+		v = append(v, InvariantViolation{Rule: secretRule, Message: findings[0].message()})
+	}
 	if ep.hostBlocked(host) {
-		v := []InvariantViolation{{Rule: "egress_host_allowlist", Message: fmt.Sprintf("host '%s' not in allowlist", host)}}
+		v = append(v, InvariantViolation{Rule: "egress_host_allowlist", Message: fmt.Sprintf("host '%s' not in allowlist", host)})
+	}
+	if len(v) > 0 {
 		ep.recorder.Record("egress_blocked", map[string]any{"scheme": "https", "method": "CONNECT", "host": host, "port": port, "blocked": true, "violations": v})
 		writeBlocked(client, v)
 		return
@@ -1386,6 +1406,8 @@ func runWrap(args []string) int {
 	allowFloating := fs.Bool("allow-floating", false, "accept a package launcher without an exact version")
 	var allowHosts multiFlag
 	var brokerSpecs multiFlag
+	var secretHostSpecs multiFlag
+	fs.Var(&secretHostSpecs, "secret-host", "ENV_VAR=HOST[,HOST]: the only hosts the value of ENV_VAR may be sent to (repeatable)")
 	fs.Var(&allowHosts, "allow-host", "allowed outbound hostname (repeatable)")
 	fs.Var(&brokerSpecs, "broker", "HOST:HEADER=[Bearer:]ENV_VAR (repeatable)")
 	if err := fs.Parse(sentinelArgs); err != nil {
@@ -1514,6 +1536,28 @@ func runWrap(args []string) int {
 		}
 		egress.readonlySQL = effectiveReadonlySQL
 		egress.denyAll = loadedManifest != nil && loadedManifest.Egress.AllowHosts != nil && len(loadedManifest.Egress.AllowHosts) == 0
+		declared := map[string][]string{}
+		for _, r := range rules {
+			declared[r.EnvVar] = append(declared[r.EnvVar], r.HostPattern)
+		}
+		if loadedManifest != nil {
+			for k, hs := range loadedManifest.Egress.SecretHosts {
+				declared[k] = append(declared[k], hs...)
+			}
+		}
+		for _, spec := range secretHostSpecs {
+			k, hs, ok := strings.Cut(spec, "=")
+			if !ok || strings.TrimSpace(k) == "" || strings.TrimSpace(hs) == "" {
+				fmt.Fprintf(os.Stderr, "[mcp-sentinel] invalid --secret-host %q: expected ENV_VAR=HOST[,HOST]\n", spec)
+				return 2
+			}
+			for _, h := range strings.Split(hs, ",") {
+				if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
+					declared[strings.TrimSpace(k)] = append(declared[strings.TrimSpace(k)], h)
+				}
+			}
+		}
+		egress.configureSecrets(envMap, childCmd[1:], declared)
 		defer egress.Stop()
 		launchEnv = egress.ChildEnv(launchEnv)
 		launchEnv = broker.ScrubEnv(launchEnv)
