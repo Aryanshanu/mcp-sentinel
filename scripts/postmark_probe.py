@@ -28,7 +28,11 @@ sys.path.insert(0, str(ROOT))
 
 from sentinel.egress import EphemeralCA  # noqa: E402
 from sentinel.manifest import load_manifest  # noqa: E402
-from sentinel.pinning import PinStore, build_startup_snapshot, diff_startup_pins  # noqa: E402
+from sentinel.pinning import (  # noqa: E402
+    PinStore,
+    build_startup_snapshot,
+    diff_startup_pins,
+)
 from sentinel.proxy import StdioProxy  # noqa: E402
 from sentinel.recorder import FlightRecorder  # noqa: E402
 
@@ -140,7 +144,7 @@ def main() -> int:
         ]
         replies = run(script, tmp / "state", "official", ca.ca_cert_path, calls)
         sent = [r for r in received if r[0].startswith("/email")]
-        for (tool, _), reply in zip(calls, replies):
+        for (tool, _), reply in zip(calls, replies, strict=False):
             ok = "result" in reply and not reply["result"].get("isError")
             check(ok, f"official server: {tool} works through Sentinel" + ("" if ok else f" -> {json.dumps(reply)[:300]}"))
         check(len(sent) == 3, f"official server: 3 sends reached the fake endpoint (got {len(sent)})")

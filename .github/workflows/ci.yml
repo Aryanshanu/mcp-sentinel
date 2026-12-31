@@ -18,6 +18,22 @@ concurrency:
 # waits about 15 minutes for one, so each extra macOS job is another chance for the run to fail without testing anything.
 # retry-unacquired.yml re-queues that job if it still gets no runner.
 jobs:
+  lint:
+    name: Lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install "ruff==0.16.9" "mypy==2.3.1" "cryptography>=42"
+      - run: ruff check .
+      - run: mypy
+      # The code has branches per platform, so the types are checked as each platform sees them.
+      - run: mypy --platform win32
+      - run: mypy --platform darwin
+
   python:
     name: Python ${{ matrix.python-version }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

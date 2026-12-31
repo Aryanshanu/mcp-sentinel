@@ -21,17 +21,24 @@ import sys
 import threading
 import time
 import urllib.parse
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from .broker import BrokerRule, CredentialBroker
 from .localhttp import is_local_request
-from .pinning import PinStore, ToolListVerifier, diff_tool_page, fingerprint_tools_list, format_diffs
+from .pinning import (
+    PinStore,
+    ToolListVerifier,
+    diff_tool_page,
+    fingerprint_tools_list,
+    format_diffs,
+)
 from .proxy import JSONRPC_SCHEMA_DRIFT_CODE
 from .recorder import FlightRecorder, utc_now_iso
+from .redact import EnvSecretTracker, detect_secret_patterns, redact_value, shape_hash
 from .toolscan import poison_gate
 from .upstream import open_tunnel
-from .redact import EnvSecretTracker, detect_secret_patterns, redact_value, shape_hash
 
 
 def _err(msg: str) -> None:
@@ -183,7 +190,7 @@ class RemoteMcpGateway:
                                                       t_resp=t_resp, cursor=cursor) for m in resp_msg]
             if not any(checked):
                 return None
-            return [new or old for new, old in zip(checked, resp_msg)]
+            return [new or old for new, old in zip(checked, resp_msg, strict=False)]
         if not isinstance(resp_msg, dict):
             return None
 
@@ -256,7 +263,7 @@ class RemoteMcpGateway:
                                 cursor=cursor,
                             )
                             if blocked is not None:
-                                out_chunk = f"event: message\ndata: {json.dumps(blocked, separators=(',', ':'))}\n\n".encode("utf-8")
+                                out_chunk = f"event: message\ndata: {json.dumps(blocked, separators=(',', ':'))}\n\n".encode()
                         except json.JSONDecodeError:
                             # The legacy HTTP+SSE transport sends its POST address as a plain `endpoint` event.
                             if not any(ln.replace(b" ", b"").strip() == b"event:endpoint" for ln in event_lines):

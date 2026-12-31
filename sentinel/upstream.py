@@ -12,7 +12,7 @@ import os
 import socket
 import urllib.parse
 import urllib.request
-from typing import Mapping
+from collections.abc import Mapping
 
 CONNECT_TIMEOUT = 20.0
 
@@ -25,7 +25,8 @@ def proxy_for(scheme: str, host: str, env: Mapping[str, str] | None = None) -> s
     url = names.get(f"{scheme}_proxy") or names.get("all_proxy")
     if not url or _is_loopback(host):
         return None
-    if urllib.request.proxy_bypass_environment(host, {"no": names.get("no_proxy", "")}):
+    # Present at run time, missing from the type stubs.
+    if urllib.request.proxy_bypass_environment(host, {"no": names.get("no_proxy", "")}):  # type: ignore[attr-defined]
         return None
     return url if "://" in url else f"http://{url}"
 

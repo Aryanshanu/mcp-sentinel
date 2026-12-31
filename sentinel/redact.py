@@ -8,8 +8,9 @@ import hmac
 import json
 import os
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 # High-confidence credential patterns (avoid noisy generic hex/UUID matches). The two loose ones need a digit, which real
 # keys have and `sk-bratislava-office-party` or `Bearer YOUR_ACCESS_TOKEN_HERE` do not.

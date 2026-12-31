@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import ipaddress
 import urllib.parse
-from typing import Mapping
+from collections.abc import Mapping
+from email.message import Message
 
 
 def _is_loopback(host: str | None) -> bool:
@@ -18,7 +19,7 @@ def _is_loopback(host: str | None) -> bool:
         return False
 
 
-def is_local_request(headers: Mapping[str, str], listen_host: str) -> bool:
+def is_local_request(headers: Mapping[str, str] | Message[str, str], listen_host: str) -> bool:
     """Reject requests a web page could trigger. A DNS-rebinding page sends its own name in `Host`, and a cross-site
     request carries a foreign `Origin`. Skipped when the user chose to listen on a non-loopback address."""
     if not _is_loopback(listen_host):

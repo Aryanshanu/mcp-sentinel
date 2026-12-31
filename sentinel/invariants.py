@@ -17,8 +17,9 @@ import fnmatch
 import re
 import threading
 import urllib.parse
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Collection, Mapping, Sequence
+from typing import Any
 
 from .payloads import (
     UninspectableBody,

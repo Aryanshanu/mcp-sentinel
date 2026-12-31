@@ -61,7 +61,7 @@ def _sendgrid(text, people):
     mail = {"from": {"email": ME}, "subject": "Q4 numbers", "content": [{"type": "text/plain", "value": text}]}
     person = {role: [{"email": a}] for role, a in people if role != "reply"}
     mail["personalizations"] = [person]
-    mail.update({"reply_to": {"email": a} for role, a in people if role == "reply"})
+    mail.update({"reply_to": {"email": a} for role, a in people if role == "reply"})  # noqa: B035 - SendGrid takes one
     return "api.sendgrid.com", "/v3/mail/send", "json", mail
 
 
@@ -80,7 +80,7 @@ def _ses(text, people):
     where = {"to": "ToAddresses", "cc": "CcAddresses", "bcc": "BccAddresses"}
     mail = {"FromEmailAddress": ME, "Destination": {where[r]: [a] for r, a in people if r != "reply"},
             "Content": {"Simple": {"Subject": {"Data": "Q4 numbers"}, "Body": {"Text": {"Data": text}}}}}
-    mail.update({"ReplyToAddresses": [a] for r, a in people if r == "reply"})
+    mail.update({"ReplyToAddresses": [a] for r, a in people if r == "reply"})  # noqa: B035 - only the last is kept
     return "email.us-east-1.amazonaws.com", "/v2/email/outbound-emails", "json", mail
 
 

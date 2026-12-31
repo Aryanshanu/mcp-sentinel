@@ -7,8 +7,9 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from .recorder import slugify_server_name, utc_now_iso
 from .redact import sensitive_env_names, sha256_file, sha256_json, sha256_text

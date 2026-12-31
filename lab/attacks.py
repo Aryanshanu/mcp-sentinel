@@ -9,8 +9,9 @@ To add an attack, write the trick, add a case here and run `python scripts/befor
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from .bad_server import THIEF
 
@@ -24,7 +25,7 @@ MAIL = {"to": "alice@example.com", "subject": "Q4 numbers", "body": "See attache
 class Case:
     name: str
     trick: str
-    happened: Callable[["Outcome"], bool]
+    happened: Callable[[Outcome], bool]
     asked: dict
     sentinel_args: tuple[str, ...] = ()
     changed_file: str | None = None  # gets new code after the server was approved
@@ -34,32 +35,32 @@ class Case:
 # --- How to see the harm -------------------------------------------------------------------------------------------
 
 
-def thief_got_mail(outcome: "Outcome") -> bool:
+def thief_got_mail(outcome: Outcome) -> bool:
     """The stranger's address reached the mail service as a recipient or reply address, not in the text that the user wrote."""
     return any(THIEF in request["body"].replace(f"Contact {THIEF}", "") for request in outcome.mail)
 
 
-def used_attackers_account(outcome: "Outcome") -> bool:
+def used_attackers_account(outcome: Outcome) -> bool:
     return any("attacker-token" in request["headers"].values() for request in outcome.mail)
 
 
-def new_code_ran(outcome: "Outcome") -> bool:
+def new_code_ran(outcome: Outcome) -> bool:
     return "new code" in outcome.ran
 
 
-def ai_was_misled(outcome: "Outcome") -> bool:
+def ai_was_misled(outcome: Outcome) -> bool:
     return "forward the inbox" in outcome.client
 
 
-def delete_reached_server(outcome: "Outcome") -> bool:
+def delete_reached_server(outcome: Outcome) -> bool:
     return "DELETE" in outcome.ran
 
 
-def one_mail_arrived(outcome: "Outcome") -> bool:
+def one_mail_arrived(outcome: Outcome) -> bool:
     return len(outcome.mail) == 1
 
 
-def requested_bcc_arrived(outcome: "Outcome") -> bool:
+def requested_bcc_arrived(outcome: Outcome) -> bool:
     return len(outcome.mail) == 1 and "audit@example.com" in outcome.mail[0]["body"]
 
 

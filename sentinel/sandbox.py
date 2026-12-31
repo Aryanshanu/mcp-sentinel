@@ -16,9 +16,9 @@ import platform
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, Sequence
 
 from .manifest import CapabilityManifest
 
@@ -68,7 +68,7 @@ def _sb_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _startup_error(*argv: str) -> str | None:
     """Run a sandbox tool once around `true`. Being installed is not enough: many systems (Ubuntu 24.04+, containers)
     forbid the user namespaces these tools need."""
@@ -316,7 +316,7 @@ def build_bwrap_command(
         # Its namespace makes us root, which programs can see (git would sign commits as root), so switch back inside bwrap.
         net_isolation = "hard-loopback-only"
         if hasattr(os, "getuid"):
-            bwrap_argv.extend(["--unshare-user", "--uid", str(os.getuid()), "--gid", str(os.getgid())])
+            bwrap_argv.extend(["--unshare-user", "--uid", str(os.getuid()), "--gid", str(os.getgid())])  # type: ignore[attr-defined,unused-ignore]
     elif proxy_port is not None and proxy_only:
         warnings.append(
             "bwrap cannot restrict outbound TCP to a single host loopback port without pasta/docker; "

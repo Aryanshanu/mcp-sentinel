@@ -147,7 +147,7 @@ def _code_only(sql: str, dialect: str) -> str:
             if end < 0:
                 break
             # Spaces and signs become "_", so that a quoted function such as "delete user"() keeps a name that says so.
-            out.append('"%s"' % re.sub(r"\W", "_", sql[i + 1 : end - 1]))
+            out.append('"' + re.sub(r"\W", "_", sql[i + 1 : end - 1]) + '"')
             i = end
         elif c == "$" and dialect == "postgres" and not re.match(r"\w", sql[i - 1 : i] or " ") and (m := _DOLLAR.match(sql, i)):
             end = sql.find(m.group(0), m.end())

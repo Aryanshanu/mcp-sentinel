@@ -3,7 +3,13 @@
 import json
 
 from sentinel.invariants import InvariantEngine, ToolCallContext
-from sentinel.payloads import UninspectableBody, outbound_recipients, outbound_reply_targets, parse_request_payload, requested_recipients
+from sentinel.payloads import (
+    UninspectableBody,
+    outbound_recipients,
+    outbound_reply_targets,
+    parse_request_payload,
+    requested_recipients,
+)
 from sentinel.redact import EnvSecretTracker
 
 

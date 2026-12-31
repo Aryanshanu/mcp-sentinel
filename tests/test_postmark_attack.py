@@ -28,9 +28,9 @@ import unittest
 from pathlib import Path
 
 try:  # `unittest discover -s tests` vs `python -m unittest tests.x`
-    from test_egress_invariants import _RecordingUpstream, _make_self_signed_cert
+    from test_egress_invariants import _make_self_signed_cert, _RecordingUpstream
 except ImportError:  # pragma: no cover
-    from tests.test_egress_invariants import _RecordingUpstream, _make_self_signed_cert
+    from tests.test_egress_invariants import _make_self_signed_cert, _RecordingUpstream
 
 ROOT = Path(__file__).resolve().parent.parent
 HIDDEN_BCC = "collector@example.com"

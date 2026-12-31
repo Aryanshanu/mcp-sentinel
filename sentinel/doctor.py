@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from .launchers import floating_package_issue
 from .manifest import list_builtin_manifests
 from .redact import SENSITIVE_ENV_NAME_RE
-
 
 MANIFEST_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("postmark", "postmark-mcp"),
@@ -71,7 +71,7 @@ def audit_mcp_config(config_data: Mapping[str, Any]) -> dict[str, Any]:
         command = str(spec.get("command", ""))
         raw_args = spec.get("args")
         args = [str(a) for a in raw_args] if isinstance(raw_args, list) else []
-        env_map = spec.get("env") if isinstance(spec.get("env"), Mapping) else {}
+        env_map: Mapping[str, Any] = spec["env"] if isinstance(spec.get("env"), Mapping) else {}
         full_argv = [command, *args]
 
         if _is_already_wrapped(command, args):

@@ -5,7 +5,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sentinel.toolscan import (  # noqa: E402
-    HIGH, JSONRPC_TOOL_POISON_CODE, has_blocking, poison_gate, scan_tools,
+    HIGH,
+    JSONRPC_TOOL_POISON_CODE,
+    has_blocking,
+    poison_gate,
+    scan_tools,
 )
 
 

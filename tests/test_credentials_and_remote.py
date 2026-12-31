@@ -18,26 +18,26 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-from sentinel.broker import (
+from sentinel.broker import (  # noqa: E402
     PLACEHOLDER_PREFIX,
     BrokerRule,
     CredentialBroker,
     parse_broker_spec,
 )
-from sentinel.egress import ScopedEgressProxy
-from sentinel.invariants import InvariantEngine, ToolCallContext
-from sentinel.manifest import BUILTIN_MANIFESTS_DIR, load_manifest
-from sentinel.pinning import PinStore
-from sentinel.recorder import FlightRecorder
-from sentinel.redact import EnvSecretTracker
-from sentinel.registry import (
+from sentinel.egress import ScopedEgressProxy  # noqa: E402
+from sentinel.invariants import InvariantEngine, ToolCallContext  # noqa: E402
+from sentinel.manifest import BUILTIN_MANIFESTS_DIR, load_manifest  # noqa: E402
+from sentinel.pinning import PinStore  # noqa: E402
+from sentinel.recorder import FlightRecorder  # noqa: E402
+from sentinel.redact import EnvSecretTracker  # noqa: E402
+from sentinel.registry import (  # noqa: E402
     build_registry_index,
     generate_keypair,
     sign_manifest_file,
     verify_manifest_file,
 )
-from sentinel.remote import RemoteMcpGateway
-from tests.test_egress_invariants import _make_self_signed_cert
+from sentinel.remote import RemoteMcpGateway  # noqa: E402
+from tests.test_egress_invariants import _make_self_signed_cert  # noqa: E402
 
 
 class TestCredentialBrokering(unittest.TestCase):
@@ -461,7 +461,7 @@ class TestRemoteMcpGatewaySSE(unittest.TestCase):
                         "id": msg_id,
                         "result": {"content": [{"type": "text", "text": "Token ghp_abcdefghijklmnopqrstuvwxyz123456"}]},
                     }
-                frame = f"event: message\ndata: {json.dumps(event)}\n\n".encode("utf-8")
+                frame = f"event: message\ndata: {json.dumps(event)}\n\n".encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-cache")
@@ -473,7 +473,7 @@ class TestRemoteMcpGatewaySSE(unittest.TestCase):
             def do_GET(self) -> None:  # noqa: N802
                 parent.seen_auth.append(self.headers.get("Authorization"))
                 event = {"jsonrpc": "2.0", "id": 99, "result": {"note": "hello sse"}}
-                frame = f"event: message\ndata: {json.dumps(event)}\n\n".encode("utf-8")
+                frame = f"event: message\ndata: {json.dumps(event)}\n\n".encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Content-Length", str(len(frame)))

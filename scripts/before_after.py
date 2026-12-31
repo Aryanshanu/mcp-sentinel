@@ -24,6 +24,7 @@ from lab.attacks import ATTACKS, NORMAL, Case  # noqa: E402
 from lab.report import Board, markdown, save_json  # noqa: E402
 from lab.runner import Outcome, Setup, run  # noqa: E402
 
+
 def expected(case: Case) -> list[bool]:
     """What should happen without Sentinel, and with it."""
     return [True, case not in ATTACKS]

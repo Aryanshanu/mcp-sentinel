@@ -14,6 +14,7 @@ from typing import Any
 
 from .redact import configure_redaction_key, load_or_create_redaction_key
 
+
 def resolve_state_dir(override: str | Path | None = None) -> Path:
     if override is not None:
         return Path(override).expanduser().resolve()

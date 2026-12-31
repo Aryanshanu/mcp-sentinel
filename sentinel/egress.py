@@ -13,7 +13,6 @@ from __future__ import annotations
 import datetime
 import ipaddress
 import json
-import os
 import select
 import shutil
 import socket
@@ -25,8 +24,9 @@ import tempfile
 import threading
 import time
 import urllib.parse
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from .broker import CredentialBroker
 from .invariants import InvariantEngine, InvariantViolation
@@ -527,7 +527,7 @@ class _ProxyServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, server_address: tuple[str, int], owner: "ScopedEgressProxy") -> None:
+    def __init__(self, server_address: tuple[str, int], owner: ScopedEgressProxy) -> None:
         self.owner = owner
         super().__init__(server_address, _ProxyHandler)
 
@@ -556,7 +556,7 @@ class _ProxyHandler(socketserver.BaseRequestHandler):
             return
 
     @staticmethod
-    def _report_upstream_error(proxy: "ScopedEgressProxy", sock: socket.socket, scheme: str, host: str, port: int, exc: OSError) -> None:
+    def _report_upstream_error(proxy: ScopedEgressProxy, sock: socket.socket, scheme: str, host: str, port: int, exc: OSError) -> None:
         """The request was allowed but its destination could not be reached. Say so, or it looks like a crash."""
         reason = str(exc.__cause__ or exc)
         proxy.recorder.record("egress_upstream_error", scheme=scheme, host=host, port=port, summary=reason)
@@ -565,7 +565,7 @@ class _ProxyHandler(socketserver.BaseRequestHandler):
                          blocked=False)
 
     @staticmethod
-    def _refuse_unsafe(proxy: "ScopedEgressProxy", sock: socket.socket, scheme: str, host: str, port: int, exc: UnsafeRequest) -> None:
+    def _refuse_unsafe(proxy: ScopedEgressProxy, sock: socket.socket, scheme: str, host: str, port: int, exc: UnsafeRequest) -> None:
         """Refused even with --warn-only: forwarding a request Sentinel may have misread would defeat every other rule."""
         violation = InvariantViolation(rule="malformed_request", severity="high", message=f"Outbound request refused: {exc}.",
                                        detail={"host": host})
@@ -576,7 +576,7 @@ class _ProxyHandler(socketserver.BaseRequestHandler):
         except OSError:
             pass
 
-    def _handle_connect(self, proxy: "ScopedEgressProxy", client_sock: socket.socket, authority: str) -> None:
+    def _handle_connect(self, proxy: ScopedEgressProxy, client_sock: socket.socket, authority: str) -> None:
         t0 = time.perf_counter_ns()
         host, port = _parse_host_port(authority, 443)
         violations = proxy.invariants.check_connect(host, port)
@@ -704,7 +704,7 @@ class _ProxyHandler(socketserver.BaseRequestHandler):
 
     def _handle_plain_http(
         self,
-        proxy: "ScopedEgressProxy",
+        proxy: ScopedEgressProxy,
         client_sock: socket.socket,
         method: str,
         target: str,

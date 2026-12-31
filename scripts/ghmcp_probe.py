@@ -5,7 +5,13 @@ Runs the server through `sentinel wrap` with a DUMMY token (no real credentials)
 - FAIL: a certificate error (the server ignored SSL_CERT_FILE, as Go may on macOS) or no inspected request.
 Usage: python scripts/ghmcp_probe.py <path-to-github-mcp-server> [state-dir]
 """
-import json, os, subprocess, sys, tempfile, threading, time
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
 
 exe = sys.argv[1]
 state = sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix="ghmcp_probe_")

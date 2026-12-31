@@ -16,13 +16,12 @@ import sys
 import tempfile
 import threading
 import unittest
-import urllib.parse
 from pathlib import Path
 
+from sentinel.egress import ScopedEgressProxy
 from sentinel.invariants import InvariantEngine, ToolCallContext
 from sentinel.recorder import FlightRecorder
 from sentinel.redact import EnvSecretTracker
-from sentinel.egress import ScopedEgressProxy
 
 ROOT = Path(__file__).resolve().parent.parent
 MOCK_SERVER = ROOT / "tests" / "mock_mcp_server.py"

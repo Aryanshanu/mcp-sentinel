@@ -7,8 +7,8 @@ import json
 import os
 import signal
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 from . import __version__
 from .broker import parse_broker_spec
@@ -40,7 +40,7 @@ def _configure_stderr() -> None:
     """Always emit UTF-8 on stderr; undecodable/odd characters (e.g. emoji in server-supplied tool names)
     are escaped instead of raising UnicodeEncodeError under legacy Windows code pages."""
     try:
-        sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):
         pass
 

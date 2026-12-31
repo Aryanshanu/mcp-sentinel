@@ -10,16 +10,22 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Any, BinaryIO, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any, BinaryIO, cast
 
 from .broker import BrokerRule, CredentialBroker
 from .egress import ScopedEgressProxy
 from .invariants import InvariantEngine, ToolCallContext, mutating_sql_in_arguments
 from .manifest import CapabilityManifest
-from .pinning import PinStore, ToolListVerifier, diff_tool_page, fingerprint_tools_list, format_diffs
-from .recorder import FlightRecorder
-from .toolscan import instructions_findings, poison_gate
 from .payloads import parse_addresses
+from .pinning import (
+    PinStore,
+    ToolListVerifier,
+    diff_tool_page,
+    fingerprint_tools_list,
+    format_diffs,
+)
+from .recorder import FlightRecorder
 from .redact import (
     EnvSecretTracker,
     detect_secret_patterns,
@@ -27,6 +33,7 @@ from .redact import (
     shape_hash,
 )
 from .sandbox import SandboxUnavailableError, wrap_command_with_sandbox
+from .toolscan import instructions_findings, poison_gate
 
 JSONRPC_SCHEMA_DRIFT_CODE = -32001
 JSONRPC_READONLY_SQL_CODE = -32003
@@ -231,7 +238,7 @@ class StdioProxy:
             return True
         method = str(msg.get("method"))
         msg_id = msg.get("id")
-        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        params: dict[str, Any] = msg["params"] if isinstance(msg.get("params"), dict) else {}
 
         tool_name: str | None = None
         if method == "tools/call":
@@ -543,6 +550,8 @@ class StdioProxy:
         assert proc.stdin is not None
         assert proc.stdout is not None
         assert proc.stderr is not None
+        server_in = cast("BinaryIO", proc.stdin)
+        server_out, server_err = proc.stdout, proc.stderr
 
         def _pump_client_to_server() -> None:
             try:
@@ -550,19 +559,19 @@ class StdioProxy:
                     line = self.client_in.readline()
                     if not line:
                         break
-                    self._handle_client_line(line, proc.stdin)
+                    self._handle_client_line(line, server_in)
             except (BrokenPipeError, OSError):
                 pass
             finally:
                 try:
-                    proc.stdin.close()
+                    server_in.close()
                 except OSError:
                     pass
 
         def _pump_server_to_client() -> None:
             try:
                 while True:
-                    line = proc.stdout.readline()
+                    line = server_out.readline()
                     if not line:
                         break
                     self._handle_server_line(line)
@@ -574,7 +583,7 @@ class StdioProxy:
         def _pump_server_stderr() -> None:
             try:
                 while True:
-                    chunk = proc.stderr.readline(65536)
+                    chunk = server_err.readline(65536)
                     if not chunk:
                         break
                     if wrapped.backend == "bwrap" and _PASTA_NOISE.fullmatch(chunk):

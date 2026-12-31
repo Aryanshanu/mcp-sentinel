@@ -14,7 +14,9 @@ import json
 import re
 import urllib.parse
 import zlib
-from typing import Any, Iterator, Mapping
+from collections.abc import Iterator, Mapping
+from email.message import Message
+from typing import Any, cast
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 # One complete address. Wider than EMAIL_RE, which searches free text: allows the RFC 5322 characters (pat.o'brien@, r&d@)
@@ -113,11 +115,11 @@ def _parse_multipart(body: bytes, content_type: str) -> dict[str, Any] | None:
     if not msg.is_multipart():
         return None
     fields: list[tuple[str, Any]] = []
-    for part in msg.get_payload():
+    for part in cast("list[Message]", msg.get_payload()):
         name = part.get_param("name", header="content-disposition")
         if not isinstance(name, str):
             return None
-        payload = part.get_payload(decode=True)
+        payload = cast("bytes | None", part.get_payload(decode=True))
         fields.append((name, (payload or b"").decode("utf-8", errors="replace")))
     return _multi(iter(fields))
 

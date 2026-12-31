@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 # launcher -> subcommands that must come first (empty: runs a package directly)
 _LAUNCHERS: dict[str, tuple[str, ...]] = {
