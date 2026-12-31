@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The description scanner also blocks: "don't show this to the user", polite requests for environment variables, blind-copy orders inside
+  a description, French and Spanish requests for passwords, and some instructions that rewrite another tool's arguments. Measured results
+  and what still passes are in [BENCHMARKS.md](BENCHMARKS.md).
+- The read-only SQL check, in Python and Go, catches SQL Server's second statement without a semicolon (`SELECT 1 DELETE t`) and quoted
+  function names with spaces.
+- CI runs ruff and mypy.
+
 ## 0.10.0
 
 The first version meant for public use. A from-scratch audit of 0.9.0 found ways past the main checks. All of them are fixed here and listed

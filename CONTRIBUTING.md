@@ -11,6 +11,7 @@ cd mcp-sentinel
 python -m pip install -e ".[tls]"
 python -m unittest discover -s tests
 cd go && go vet ./... && go test ./...
+ruff check . && mypy      # the versions CI uses are in .github/workflows/ci.yml
 ```
 
 You need Python 3.10+, and Go 1.22+ for the Go version. On Linux, install `bubblewrap` and `passt` to run the sandbox tests.

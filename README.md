@@ -231,7 +231,8 @@ The full table of attacks, controls and gaps is in [docs/THREAT_MODEL.md](docs/T
 - Poisoned tool descriptions written in Spanish, or as a polite request for keys or chat history, are now blocked (Python scanner).
 - A second round of probing added: camelCase names such as `deleteUser()`, commands such as `KILL` and `FLUSH`, reworded or disguised hidden instructions, and `blind_copy` fields.
 - The same round removed false blocks: PostgreSQL's `has_update_privilege()`, and ordinary sentences such as "Please add your API key in the settings."
-- Still not caught by the description scanner: most languages other than English and Spanish, and many rewordings.
+- Then: `SELECT 1 DELETE t` and quoted function names with spaces (Python and Go), and blind-copy orders and French or Spanish password requests inside a description (Python).
+- Still not caught by the description scanner: most languages other than English, requests in Spanish or French worded another way, and many rewordings. [Examples](BENCHMARKS.md#what-still-gets-through).
 
 ## One of three layers of agent security
 
