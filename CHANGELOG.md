@@ -8,6 +8,17 @@
 - The read-only SQL check, in Python and Go, catches SQL Server's second statement without a semicolon (`SELECT 1 DELETE t`) and quoted
   function names with spaces.
 - CI runs ruff and mypy.
+- New rule `secret_destination` (Python and Go): a secret may only go to its own hosts, also in `Authorization`, `x-api-key`
+  and cookies, which were not checked before, and also when URL-encoded (repeatedly), base64, hex, reversed, in another case,
+  in the host name, partly sent, or split over several requests. The hosts come from `egress.secret_hosts` in the manifest,
+  broker rules or `--secret-host ENV=HOST`, else from the key's format (GitHub, OpenAI, Anthropic, Slack, Stripe, SendGrid,
+  AWS, Google, npm, Hugging Face, GitLab, OpenRouter) or the variable's name, plus hosts in the server's own configuration and
+  exact allowlist entries. Any other secret belongs to the first site it is sent to in a credential header; the Python
+  version remembers that site in `<state dir>/secret_hosts/`. Measured results are in [BENCHMARKS.md](BENCHMARKS.md).
+- Changed default: a secret in a credential-like header (such as `X-Subscription-Token` or `X-Amz-Security-Token`) sent to
+  the host its format, name or declaration binds it to is no longer reported as `env_secret_leak` or `secret_pattern_leak`.
+  This stopped blocking honest calls to Brave Search, Figma, Google AI and S3 with a session token. URLs and bodies are
+  checked as before. `--disable-rule secret_destination` (Python) restores the old behaviour.
 
 ## 0.10.0
 

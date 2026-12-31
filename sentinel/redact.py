@@ -152,15 +152,21 @@ class EnvSecretTracker:
         extra_set = set(extra_names)
         # Map of secret_value -> env var name (only values >= 8 chars to prevent false positives).
         self._secrets: dict[str, str] = {}
+        self._raw: dict[str, str] = {}
         for name, val in source.items():
             if not val or len(val) < 8:
                 continue
             if name in IGNORED_ENV_NAMES:
                 continue
             if name in extra_set or SENSITIVE_ENV_NAME_RE.search(name):
+                self._raw[name] = val
                 for form in encoded_forms(val):
                     self._secrets[form] = name
         self._names = set(self._secrets.values())
+
+    def raw_values(self) -> dict[str, str]:
+        """The tracked variables and their values (kept in memory only)."""
+        return dict(self._raw)
 
     @property
     def tracked_count(self) -> int:
