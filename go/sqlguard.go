@@ -25,13 +25,15 @@ var (
 	sqlSelectIntoRE = regexp.MustCompile(`(?is)(?:^|[^"\w.])SELECT\b.*?[^"\w.]INTO(?:[^"\w]|$)`)
 	sqlFunctionRE   = regexp.MustCompile(`(?i)(?:^|\W)(setval|nextval|set_config|lo_\w+|dblink\w*|query_to_xml\w*|table_to_xml\w*` +
 		`|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_switch_wal|pg_promote|pg_notify` +
-		`|pg_logical_emit_message|pg_create_\w+|pg_drop_\w+|pg_file_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w*dir` +
+		`|pg_logical_emit_message|pg_stat_reset\w*|u&"\w+|pg_create_\w+|pg_drop_\w+|pg_file_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w*dir` +
 		`|load_file|load_extension|readfile|writefile|xp_\w+|sp_executesql)"?\s*\(`)
 	// Mirrors _WRITE_NAMED: custom functions whose names say they write.
 	sqlWriteNamedRE = regexp.MustCompile(`(?i)(?:^|\W)((?:\w+_)?(?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe|grant|revoke|create)(?:_\w+)?)"?\s*\(`)
+	// Mirrors _WRITE_CAMEL (case matters) and _ASKS_ABOUT.
+	sqlWriteCamelRE = regexp.MustCompile(`(?:^|\W)((?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe)[A-Z]\w*)"?\s*\(`)
 	sqlStarts       = set("SELECT", "WITH", "VALUES", "TABLE", "DECLARE", "IF")
 	sqlStrictVerbs  = set(strings.Fields(`ABORT ALTER ANALYZE ATTACH BEGIN CALL CHECKPOINT CLUSTER COMMENT COMMIT COPY CREATE
-		DEALLOCATE DELETE DETACH DISCARD DO DROP END EXEC EXECUTE GRANT IMPORT INSERT LISTEN LOAD LOCK MERGE NOTIFY PREPARE
+		DEALLOCATE DELETE DETACH DISCARD DO DROP END EXEC EXECUTE FLUSH GRANT IMPORT KILL OPTIMIZE REPAIR SHUTDOWN INSERT LISTEN LOAD LOCK MERGE NOTIFY PREPARE
 		REASSIGN REFRESH REINDEX RELEASE RENAME REPLACE RESET REVOKE ROLLBACK SAVEPOINT SECURITY SET START TRUNCATE UNLISTEN
 		UPDATE UPSERT VACUUM`)...)
 )
@@ -127,9 +129,22 @@ func sqlCodeOnly(s, dialect string) string {
 	return out.String()
 }
 
+func writeNamed(stmt string) string {
+	for _, re := range []*regexp.Regexp{sqlWriteNamedRE, sqlWriteCamelRE} {
+		for _, m := range re.FindAllStringSubmatch(stmt, -1) {
+			name := strings.ToLower(m[1])
+			if !strings.HasPrefix(name, "has_") && !strings.HasPrefix(name, "is_") &&
+				!strings.HasPrefix(name, "can_") && !strings.HasPrefix(name, "last_") {
+				return strings.ToUpper(m[1]) + "()"
+			}
+		}
+	}
+	return ""
+}
+
 func checkSQLCode(code string, strict bool) string {
 	for _, stmt := range strings.Split(code, ";") {
-		stmt = sqlExplainRE.ReplaceAllString(strings.TrimLeft(strings.TrimSpace(stmt), "( \t\r\n"), "")
+		stmt = sqlExplainRE.ReplaceAllString(strings.TrimLeft(strings.TrimSpace(stmt), "({ \t\r\n"), "")
 		verb := strings.ToUpper(firstWordRE.FindString(stmt))
 		if verb == "" {
 			continue
@@ -141,10 +156,11 @@ func checkSQLCode(code string, strict bool) string {
 			if verb == "PRAGMA" && strings.Contains(stmt, "=") {
 				return "PRAGMA ="
 			}
-			for _, re := range []*regexp.Regexp{sqlFunctionRE, sqlWriteNamedRE} {
-				if m := re.FindStringSubmatch(stmt); m != nil {
-					return strings.ToUpper(m[1]) + "()"
-				}
+			if m := sqlFunctionRE.FindStringSubmatch(stmt); m != nil {
+				return strings.ToUpper(m[1]) + "()"
+			}
+			if name := writeNamed(stmt); name != "" {
+				return name
 			}
 		}
 		m := sqlWriteRE.FindStringSubmatchIndex(stmt)

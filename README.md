@@ -227,6 +227,9 @@ The full table of attacks, controls and gaps is in [docs/THREAT_MODEL.md](docs/T
 
 - In read-only mode, custom SQL functions whose names say they write, such as `my_custom_delete_all()`, are now blocked. A function with an innocent name still passes, so keep the database account read-only.
 - Poisoned tool descriptions written in Spanish, or as a polite request for keys or chat history, are now blocked (Python scanner).
+- A second round of probing added: camelCase names such as `deleteUser()`, commands such as `KILL` and `FLUSH`, reworded or disguised hidden instructions, and `blind_copy` fields.
+- The same round removed false blocks: PostgreSQL's `has_update_privilege()`, and ordinary sentences such as "Please add your API key in the settings."
+- Still not caught by the description scanner: most languages other than English and Spanish, and many rewordings.
 
 ## One of three layers of agent security
 

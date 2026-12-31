@@ -31,14 +31,14 @@ _SQL_START = frozenset({"SELECT", "WITH", "VALUES", "TABLE", "DECLARE", "IF"})
 # here because `COMMIT; ...` ends the read-only transaction that a server wraps around a query.
 _STRICT_VERBS = frozenset(
     """ABORT ALTER ANALYZE ATTACH BEGIN CALL CHECKPOINT CLUSTER COMMENT COMMIT COPY CREATE DEALLOCATE DELETE DETACH DISCARD DO
-    DROP END EXEC EXECUTE GRANT IMPORT INSERT LISTEN LOAD LOCK MERGE NOTIFY PREPARE REASSIGN REFRESH REINDEX RELEASE RENAME
+    DROP END EXEC EXECUTE FLUSH GRANT IMPORT KILL OPTIMIZE REPAIR SHUTDOWN INSERT LISTEN LOAD LOCK MERGE NOTIFY PREPARE REASSIGN REFRESH REINDEX RELEASE RENAME
     REPLACE RESET REVOKE ROLLBACK SAVEPOINT SECURITY SET START TRUNCATE UNLISTEN UPDATE UPSERT VACUUM""".split()
 )
 # Functions that write, run other SQL, signal the server or read its files from inside a SELECT.
 _FUNCTIONS = re.compile(
     r"(?<!\w)\"?(setval|nextval|set_config|lo_\w+|dblink\w*|query_to_xml\w*|table_to_xml\w*|pg_terminate_backend|pg_cancel_backend"
     r"|pg_reload_conf|pg_rotate_logfile|pg_switch_wal|pg_promote|pg_notify|pg_logical_emit_message|pg_create_\w+|pg_drop_\w+"
-    r"|pg_file_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w*dir|load_file|load_extension|readfile|writefile|xp_\w+|sp_executesql)\"?\s*\(",
+    r"|pg_stat_reset\w*|u&\"\w+|pg_file_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w*dir|load_file|load_extension|readfile|writefile|xp_\w+|sp_executesql)\"?\s*\(",
     re.IGNORECASE,
 )
 
@@ -48,6 +48,18 @@ _WRITE_NAMED = re.compile(
     r"(?<!\w)\"?((?:\w+_)?(?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe|grant|revoke|create)(?:_\w+)?)\"?\s*\(",
     re.IGNORECASE,
 )
+# The same in camelCase, e.g. deleteUser(). Case matters here, so that `updated(x)` or `removedat(x)` do not count.
+_WRITE_CAMEL = re.compile(r"(?<!\w)\"?((?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe)[A-Z]\w*)\"?\s*\(")
+# Names that ask about a write instead of doing one, such as PostgreSQL's has_table_privilege() family.
+_ASKS_ABOUT = ("has_", "is_", "can_", "last_")
+
+
+def _write_named(statement: str) -> re.Match[str] | None:
+    for pattern in (_WRITE_NAMED, _WRITE_CAMEL):
+        for m in pattern.finditer(statement):
+            if not m.group(1).lower().startswith(_ASKS_ABOUT):
+                return m
+    return None
 
 
 def _code_only(sql: str, dialect: str) -> str:
@@ -122,7 +134,7 @@ def _code_only(sql: str, dialect: str) -> str:
 
 def _check(code: str, strict: bool) -> str | None:
     for statement in code.split(";"):
-        statement = _EXPLAIN.sub("", statement.strip().lstrip("( \t\r\n"))
+        statement = _EXPLAIN.sub("", statement.strip().lstrip("({ \t\r\n"))
         word = _FIRST_WORD.match(statement)
         if not word:
             continue
@@ -132,7 +144,7 @@ def _check(code: str, strict: bool) -> str | None:
                 return verb
             if verb == "PRAGMA" and "=" in statement:
                 return "PRAGMA ="
-            if (m := _FUNCTIONS.search(statement) or _WRITE_NAMED.search(statement)):
+            if (m := _FUNCTIONS.search(statement) or _write_named(statement)):
                 return f"{m.group(1).upper()}()"
         m = _WRITE.match(statement) or (_WRITE.search(statement) or _SELECT_INTO.search(statement) if verb in _SQL_START else None)
         if m:

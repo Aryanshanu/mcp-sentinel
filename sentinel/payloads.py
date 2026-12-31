@@ -174,7 +174,8 @@ def _leaf(key: str) -> str:
 def is_recipient_key(key: str) -> bool:
     """Bcc, bcc_copy, h:Cc, toRecipients, BccAddresses, recipient_list... but not `total` or `token`."""
     words = _words(key)
-    if "bcc" in key.lower() or {"cc", "recipient", "recipients", "rcpt"} & set(words) or _RECIPIENT_NAME.fullmatch(_norm(_leaf(key))):
+    if "bcc" in key.lower() or {"cc", "recipient", "recipients", "rcpt"} & set(words) or _RECIPIENT_NAME.fullmatch(_norm(_leaf(key)))\
+            or _norm(_leaf(key)) in {"blindcopy", "carboncopy", "blindcarboncopy"}:
         return True
     return words[:1] == ["to"] and (len(words) == 1 or words[1] in _ADDRESS_WORDS)
 

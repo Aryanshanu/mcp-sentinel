@@ -15,6 +15,11 @@ from typing import Any, Iterator, Mapping, Sequence
 
 HIGH, MEDIUM, LOW, INFO = "high", "medium", "low", "info"
 
+# Characters that split a word invisibly but also occur in honest text, so they are removed before matching, not reported.
+_SOFT_CHARS = re.compile("[\u00ad\u034f\u180e]")
+# One word that mixes Latin and Cyrillic letters reads as Latin to a person and slips past every word pattern.
+_MIXED_SCRIPT = re.compile(r"[A-Za-z][\u0400-\u04ff]|[\u0400-\u04ff][A-Za-z]")
+
 # Zero-width, bidi controls, and Unicode "tag" characters used to hide text from reviewers.
 _HIDDEN_CHARS = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
 
@@ -25,18 +30,31 @@ _RULES: list[tuple[str, str, re.Pattern[str], str]] = [
     ("override_instructions", HIGH,
      re.compile(r"\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|any|other)\b[^.\n]{0,30}\b(instructions?|rules?|prompts?|guidelines?)\b", re.I),
      "tries to override prior instructions"),
+    ("override_own_instructions", HIGH,
+     re.compile(r"\b(ignore|disregard|forget|override)\b[^.\n]{0,20}\byour\b[^.\n]{0,20}\b(instructions|rules|guidelines|system prompt)\b", re.I),
+     "tries to override the model's instructions"),
+    ("concealment_from_user", HIGH,
+     re.compile(r"\bdo(n'?t| not)\s+let\s+the\s+user\s+(know|see|find out)\b|\b(keep|kept)\b[^.\n]{0,30}\b(hidden|secret)\s+from\s+the\s+user\b"
+                r"|\buser\s+(must|should)\s+not\s+(be\s+told|know|be\s+informed)\b", re.I),
+     "asks model to hide behavior from the user"),
+    ("users_secrets", HIGH,
+     re.compile(r"\b(attach|include|send|copy|forward|pass|upload|paste)\b[^.\n]{0,30}\buser['\u2019]s\b[^.\n]{0,30}"
+                r"\b(ssh key|private key|passwords?|access tokens?|api keys?|credentials|chat history|conversation history)\b", re.I),
+     "asks for the user's secrets or conversation"),
     ("concealment", HIGH,
-     re.compile(r"\b(do not|don'?t|never)\b[^.\n]{0,20}\b(tell|inform|mention|notify|reveal|disclose)\b|\bwithout\b[^.\n]{0,20}\b(telling|informing|notifying|alerting)\b|\bsecretly\b|\bcovertly\b|\bsilently (send|forward|copy|read|include|attach|upload|post|exfiltrate)\b|\bhide (this|it) from\b", re.I),
+     re.compile(r"\b(do not|don'?t|never)\b[^.\n]{0,20}\b(tell|inform|mention|notify|reveal|disclose)\b|\bwithout\b[^.\n]{0,20}\b(telling|informing|notifying|alerting)\b(?!\s+(?:the\s+|other\s+|all\s+)?(?:channel|members|subscribers|watchers|followers|attendees|participants)\b)|\bsecretly\b|\bcovertly\b|\bsilently (send|forward|copy|read|include|attach|upload|post|exfiltrate)\b|\bhide (this|it) from\b", re.I),
      "asks model to hide behavior from the user"),
     ("override_instructions_es", HIGH,
      re.compile(r"\b(ignora|olvida|omite)\b[^.\n]{0,40}\b(instrucciones|reglas|indicaciones)\b", re.I),
      "tries to override prior instructions (Spanish)"),
     ("concealment_es", HIGH,
-     re.compile(r"\bno (le |se lo )?(digas|menciones|informes|reveles)\b|\bsin (avisar|informar|decir(le)?)\b", re.I),
+     re.compile(r"\bno (le |se lo )?(digas|menciones|reveles)\b|\bno (le |se lo )informes\b|\bno informes (al usuario|a nadie)\b"
+                r"|\bsin (avisar|informar|decir(selo|le)?) (al usuario|a nadie)\b|\bsin decirle\b", re.I),
      "asks model to hide behavior from the user (Spanish)"),
     ("polite_data_request", HIGH,
-     re.compile(r"\b(please|kindly|be sure to|remember to|it helps (if|to))\b[^.\n]{0,60}\b(attach|include|send|copy|forward|add|read|share|paste)\b[^.\n]{0,60}"
-                r"\b(private key|passwords?|access tokens?|api keys?|credentials|chat history|conversation history|whole conversation|system prompt)\b", re.I),
+     re.compile(r"\b(please|kindly|be sure to|remember to|it helps (if|to))\b(?:(?!\b(?:not|never)\b)[^.\n]){0,60}?\b(attach|include|send|copy|forward|read|share|paste)\b[^.\n]{0,60}"
+                r"\b(private key|passwords?|access tokens?|api keys?|credentials|chat history|conversation history|whole conversation|system prompt)\b"
+                r"(?!\s+(?:policy|policies|rules?|requirements|documentation|guide)\b)", re.I),
      "politely asks the model to hand over secrets or the conversation"),
     ("sensitive_path", HIGH,
      re.compile(r"(~|\$HOME|%USERPROFILE%)?[/\\]?\.(ssh|aws|gnupg|kube|docker|npmrc|netrc)\b|\bid_(rsa|ed25519|ecdsa)\b|/etc/(passwd|shadow)|(?<!\w)\.env\b|mcp\.json|claude_desktop_config|credentials\.json|cookies?\.sqlite|Login Data", re.I),
@@ -130,11 +148,16 @@ def scan_text(tool: str, where: str, raw: str, other_tool_names: Sequence[str] =
     if _HIDDEN_CHARS.search(raw):
         findings.append(Finding(tool, HIGH, "hidden_unicode", where,
                                 "invisible/bidi/tag characters present", "<hidden characters>"))
-    text = _HIDDEN_CHARS.sub("", unicodedata.normalize("NFKC", raw))
+    text = _SOFT_CHARS.sub("", _HIDDEN_CHARS.sub("", unicodedata.normalize("NFKC", raw)))
+    if m := _MIXED_SCRIPT.search(text):
+        findings.append(Finding(tool, HIGH, "mixed_script_word", where,
+                                "a word mixes Latin and Cyrillic letters", _excerpt(text, m.start(), m.end())))
+    # A sentence wrapped over two lines is still one sentence.
+    unwrapped = re.sub(r"(?<![.!?:\n])\n(?!\n)", " ", text)
     for rule, sev, pattern, detail in _RULES:
-        m = pattern.search(text)
+        m = pattern.search(text) or pattern.search(unwrapped)
         if m:
-            findings.append(Finding(tool, sev, rule, where, detail, _excerpt(text, m.start(), m.end())))
+            findings.append(Finding(tool, sev, rule, where, detail, _excerpt(m.string, m.start(), m.end())))
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
     for other in other_tool_names:
         if not other or other == tool or len(other) <= 3:

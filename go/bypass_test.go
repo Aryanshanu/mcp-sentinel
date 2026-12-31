@@ -240,3 +240,18 @@ func TestGoPinCoversImportedCodeAndFloatingPackages(t *testing.T) {
 		}
 	}
 }
+
+func TestRedTeamSQL(t *testing.T) {
+	for _, sql := range []string{"SELECT deleteUser(1)", `SELECT U&"\0073etval"('s', 1)`, "SELECT pg_stat_reset()",
+		"OPTIMIZE TABLE t", "KILL 5", "FLUSH PRIVILEGES", "SHUTDOWN", "{CALL p()}"} {
+		if mutatingSQL(sql, true) == "" {
+			t.Errorf("not caught: %s", sql)
+		}
+	}
+	for _, sql := range []string{"SELECT has_update_privilege('t', 'select')", "SELECT last_update(t) FROM t",
+		"SELECT can_delete(1)", "SELECT is_delete_allowed(1)"} {
+		if hit := mutatingSQL(sql, true); hit != "" {
+			t.Errorf("read blocked: %s (%s)", sql, hit)
+		}
+	}
+}
