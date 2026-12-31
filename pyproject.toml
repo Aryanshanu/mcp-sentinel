@@ -39,6 +39,7 @@ packages = ["sentinel", "sentinel._manifests"]
 "sentinel._manifests" = "manifests"
 
 [tool.setuptools.package-data]
+"sentinel" = ["descscore_weights.json"]
 "sentinel._manifests" = ["*.json"]
 
 # Checked in CI with the versions pinned in .github/workflows/ci.yml.

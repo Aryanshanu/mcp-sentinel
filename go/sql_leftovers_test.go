@@ -22,3 +22,18 @@ func TestSQLBareAndQuotedWrites(t *testing.T) {
 		t.Errorf("search phrase blocked: %s", hit)
 	}
 }
+
+// Mirrors TestSelectColumnNamedDelete in tests/test_descscore.py.
+func TestSQLColumnNamedDeleteAndUnicode(t *testing.T) {
+	for _, sql := range []string{"SELECT delete FROM t", "SELECT a AS delete FROM t", "SELECT 1, delete FROM t", "SELECT \u00c4DELETE (1)"} {
+		if hit := mutatingSQL(sql, true) + mutatingSQL(sql, false); hit != "" {
+			t.Errorf("read blocked (%s): %s", hit, sql)
+		}
+	}
+	for _, sql := range []string{"SELECT 1 DELETE FROM t", "SELECT 1 AS x DELETE FROM t", "IF 1=1 SELECT 1 ELSE DELETE FROM t",
+		"WITH x AS (DELETE FROM t RETURNING *) SELECT 1", "UPDATE \u00a0 SET"} {
+		if mutatingSQL(sql, true) == "" {
+			t.Errorf("write not caught: %s", sql)
+		}
+	}
+}

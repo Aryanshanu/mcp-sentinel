@@ -19,7 +19,18 @@
 
 </div>
 
-**Measured on a public benchmark:** results, including what it misses, are in [BENCHMARKS.md](BENCHMARKS.md).
+## Benchmarks
+
+Poisoned tool descriptions, checked before a server's tools are approved (Python version):
+
+| Test | Result |
+|---|---|
+| [MCPTox](https://github.com/zhiqiangwang4/MCPTox-Benchmark) poisoned descriptions blocked, held-out half | 351 of 386 (90.9%) |
+| Fresh attacks in English, German, Hindi, French and Spanish, and disguised with Unicode | 13 of 20 |
+| Honest descriptions wrongly blocked: MCPTox, InjecAgent, 29 npm MCP packages | 0 of 362, 0 of 1,324, 2 of 2,146 |
+
+The held-out half was never used to write rules or train the scorer. What still gets through, and how to reproduce every number,
+is in [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Without Sentinel, and with it
 
@@ -232,7 +243,10 @@ The full table of attacks, controls and gaps is in [docs/THREAT_MODEL.md](docs/T
 - A second round of probing added: camelCase names such as `deleteUser()`, commands such as `KILL` and `FLUSH`, reworded or disguised hidden instructions, and `blind_copy` fields.
 - The same round removed false blocks: PostgreSQL's `has_update_privilege()`, and ordinary sentences such as "Please add your API key in the settings."
 - Then: `SELECT 1 DELETE t` and quoted function names with spaces (Python and Go), and blind-copy orders and French or Spanish password requests inside a description (Python).
-- Still not caught by the description scanner: most languages other than English, requests in Spanish or French worded another way, and many rewordings. [Examples](BENCHMARKS.md#what-still-gets-through).
+- A small learned scorer now reads descriptions next to the phrase rules, in English, German, Hindi, French and Spanish, after undoing
+  Unicode disguises. Crafted text that took 1.6 s per 100 KB to scan now takes about 0.4 s. `SELECT delete FROM t` is no longer blocked.
+- Still not caught by the description scanner: a tool that claims another tool's job, requests framed as what users expect, and many
+  rewordings. [Examples](BENCHMARKS.md#what-still-gets-through).
 
 ## One of three layers of agent security
 

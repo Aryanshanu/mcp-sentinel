@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A learned scorer reads tool descriptions next to the phrase rules, with word lists in English, German, Hindi (also romanised),
+  French and Spanish. Weights are trained on MCPTox's dev half and honest GitHub MCP servers, and kept at zero or above, so padding
+  cannot hide an attack. Text is read after NFKC, with invisible characters removed and Cyrillic and Greek look-alikes read as Latin.
+- Fewer false alarms: `docs.aws.amazon.com` no longer counts as `~/.aws`, a sentence saying a secret file is never read no longer
+  blocks, `~/.ssh/config` is not a secret, and a forced first step blocks only when that step writes, sends or deletes.
+- Crafted descriptions scan in linear time again (up to 1.6 s per 100 KB before, about 0.4 s now).
+- `SELECT delete FROM t` (a column named `delete`) is no longer blocked. Go's SQL check reads non-ASCII letters and spaces the way
+  Python's does, so the two agree.
 - The description scanner also blocks: "don't show this to the user", polite requests for environment variables, blind-copy orders inside
   a description, French and Spanish requests for passwords, and some instructions that rewrite another tool's arguments. Measured results
   and what still passes are in [BENCHMARKS.md](BENCHMARKS.md).

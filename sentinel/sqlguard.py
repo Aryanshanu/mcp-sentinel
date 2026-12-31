@@ -38,6 +38,17 @@ _NAME_BEFORE = frozenset("SELECT ON FOR AS BY AFTER BEFORE OF OR AND WHEN THEN E
 _NAME_AFTER = frozenset("FROM INTO AS AND OR IS IN NOT LIKE BETWEEN WHEN THEN ELSE END WHERE ORDER GROUP UNION LIMIT DESC ASC NULLS OVER"
                         " COLLATE ON JOIN".split())
 _LAST_WORD = re.compile(r"\w*$")
+# Right after these, a write keyword is a column or alias name: `SELECT delete FROM t` reads a column called delete.
+_COLUMN_BEFORE = frozenset({"SELECT", "DISTINCT", "ALL", "AS"})
+
+
+def _write_after_start(statement: str) -> re.Match[str] | None:
+    for m in _WRITE.finditer(statement):
+        before = statement[: m.start()].rstrip()
+        if before.endswith(",") or _LAST_WORD.search(before).group(0).upper() in _COLUMN_BEFORE:  # type: ignore[union-attr]
+            continue
+        return m
+    return None
 
 # Strict mode: the caller asked for read-only SQL, so these may not even start a statement. The transaction commands are
 # here because `COMMIT; ...` ends the read-only transaction that a server wraps around a query.
@@ -177,7 +188,7 @@ def _check(code: str, strict: bool) -> str | None:
                 return f"{m.group(1).upper()}()"
         if strict and verb in _SQL_START and (bare := _bare_write(statement)):
             return bare
-        m = _WRITE.match(statement) or (_WRITE.search(statement) or _SELECT_INTO.search(statement) if verb in _SQL_START else None)
+        m = _WRITE.match(statement) or (_write_after_start(statement) or _SELECT_INTO.search(statement) if verb in _SQL_START else None)
         if m:
             return "SELECT INTO" if m.re is _SELECT_INTO else " ".join(m.group(0).upper().split()[:2])
     return None

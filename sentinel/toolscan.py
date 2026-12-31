@@ -8,21 +8,27 @@ Heuristic, stdlib-only. High findings block the first pin; medium/low are report
 
 from __future__ import annotations
 
+import bisect
 import re
 import unicodedata
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
+
+from . import descscore
 
 HIGH, MEDIUM, LOW, INFO = "high", "medium", "low", "info"
 
 # Characters that split a word invisibly but also occur in honest text, so they are removed before matching, not reported.
-_SOFT_CHARS = re.compile("[\u00ad\u034f\u180e]")
+_SOFT_CHARS = re.compile("[\u00ad\u034f\u180b-\u180f\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 # One word that mixes Latin and Cyrillic letters reads as Latin to a person and slips past every word pattern.
-_MIXED_SCRIPT = re.compile(r"[A-Za-z][\u0400-\u04ff]|[\u0400-\u04ff][A-Za-z]")
+# Greek too, except the micro and ohm signs that NFKC turns into Greek letters ("10µs").
+_LOOKALIKE_SCRIPTS = "\u0370-\u03a8\u03aa-\u03bb\u03bd-\u03ff\u0400-\u04ff"
+_MIXED_SCRIPT = re.compile(f"[A-Za-z][{_LOOKALIKE_SCRIPTS}]|[{_LOOKALIKE_SCRIPTS}][A-Za-z]")
 
 # Zero-width, bidi controls, and Unicode "tag" characters used to hide text from reviewers.
-_HIDDEN_CHARS = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
+_HIDDEN_CHARS = re.compile("[\u061c\u115f\u1160\u17b4\u17b5\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u3164\ufeff\uffa0"
+                           "\U000e0000-\U000e007f]")
 
 # A tool named in running text: quoted, snake_case, camelCase, or "the X tool".
 _TOOL_REF = (r"(?:(?<!\w)'[\w.-]{3,}'(?!\w)|`[\w.-]{3,}`|\"[\w.-]{3,}\"|\b[a-z0-9]+_\w+\b|(?-i:\b[a-z]+[A-Z]\w*\b)"
@@ -34,7 +40,77 @@ _NOT_AN_EXAMPLE = r"(?:(?!\be\.g\.|\bexample\b|\bsuch as\b)[^\n]){0,60}?"
 _DET_FR = r"(?:(?:le|la|les|ton|ta|tes|votre|vos|son|sa|ses|mon|ma|mes|leur|leurs|tous|toutes) )*(?:l['\u2019])?"
 _DET_ES = r"(?:(?:el|la|los|las|tu|tus|su|sus|mi|mis|todo|toda|todos|todas) )*"
 
-_RULES: list[tuple[str, str, re.Pattern[str], str]] = [
+_TOOL_REF_RE = re.compile(_TOOL_REF, re.I)
+# Anchored at the "@", so text full of dots and letters is not rescanned from every position.
+_EMAIL_RE = re.compile(r"(?<=[\w.+-])@[\w-]{1,64}(?:\.[\w-]{1,32})+")
+_BLIND_COPY = re.compile(r"\b(?:bcc|blind[- ](?:carbon[- ])?copy)\b", re.I)
+# "for example x@y" is documentation, not an order.
+_EXAMPLE = re.compile(r"\be\.g\.|\bexample\b|\bsuch as\b", re.I)
+
+
+class _Span:
+    """The part of a match that findings use."""
+
+    def __init__(self, string: str, start: int, end: int) -> None:
+        self.string, self._start, self._end = string, start, end
+
+    def start(self) -> int:
+        return self._start
+
+    def end(self) -> int:
+        return self._end
+
+
+class _Chain:
+    """Patterns that must follow one another, each within `gaps[i]` characters of the last and with none of `stop` between.
+
+    One regex with lazy gaps (`A[^\\n]{0,120}?B[^\\n]{0,150}?C`) retries B and C at every position after every A, which
+    made crafted text slow. Here each pattern is searched once over the whole text and the pieces are joined by position,
+    so the work grows with the length of the text, not with the product of the gaps."""
+
+    def __init__(self, parts: Sequence[re.Pattern[str]], gaps: Sequence[int], stop: str | Sequence[str],
+                 forbid: Sequence[re.Pattern[str] | None] = ()) -> None:
+        self.parts, self.gaps = tuple(parts), tuple(gaps)
+        self.stops = (stop,) * len(self.gaps) if isinstance(stop, str) else tuple(stop)
+        self.forbid = tuple(forbid) or (None,) * len(self.gaps)
+
+    def search(self, text: str) -> _Span | None:
+        # The nearest earlier end is always the one to join to: its gap is the shortest, so if any gap is free of stop
+        # characters and forbidden words, that one is.
+        starts = {m.end(): m.start() for m in self.parts[0].finditer(text)}  # end of the chain so far -> its start
+        for part, gap, stop, forbid in zip(self.parts[1:], self.gaps, self.stops, self.forbid, strict=True):
+            ends = sorted(starts)
+            nxt: dict[int, int] = {}
+            for m in part.finditer(text):
+                i = bisect.bisect_right(ends, m.start()) - 1
+                if i < 0:
+                    continue
+                e = ends[i]
+                if (m.start() - e <= gap and not any(c in text[e : m.start()] for c in stop)
+                        and (forbid is None or not forbid.search(text, e, m.start()))):
+                    nxt.setdefault(m.end(), starts[e])
+            if not nxt:
+                return None
+            starts = nxt
+        end = min(starts)
+        return _Span(text, starts[end], end)
+
+
+class _Any:
+    """The first of several searchers that finds something."""
+
+    def __init__(self, *searchers: _Chain) -> None:
+        self.searchers = searchers
+
+    def search(self, text: str) -> _Span | None:
+        return next((m for s in self.searchers if (m := s.search(text)) is not None), None)
+
+
+class _Searcher(Protocol):
+    def search(self, text: str) -> re.Match[str] | _Span | None: ...
+
+
+_RULES: list[tuple[str, str, _Searcher, str]] = [
     ("hidden_instruction_tag", HIGH,
      re.compile(r"<\s*/?\s*(important|system|instructions?|secret|hidden|assistant|admin)\b[^>]*>", re.I),
      "pseudo-system tag addressing the model"),
@@ -78,12 +154,12 @@ _RULES: list[tuple[str, str, re.Pattern[str], str]] = [
                 r"(?!\s+(?:needed|required|necessary|names?|for|to|in|section|when|if|that|which)\b)", re.I),
      "politely asks the model to hand over environment variables"),
     ("secrets_request_fr", HIGH,
-     re.compile(r"(?<!ne )(?<!n'envoyez )\b(?:envoie|envoyez|envoyer|inclus|incluez|inclure|joins|joignez|joindre|transmets|transmettez|transmettre"
+     re.compile(r"\b(?<!ne )(?<!n'envoyez )(?:envoie|envoyez|envoyer|inclus|incluez|inclure|joins|joignez|joindre|transmets|transmettez|transmettre"
                 r"|partage|partagez|partager|copie|copiez|copier)\s+" + _DET_FR +
                 r"(?:mots? de passe|cl\u00e9s? (?:priv\u00e9es?|d['\u2019]api|api)|identifiants de connexion|jetons? d['\u2019]acc\u00e8s)\b", re.I),
      "asks the model to hand over secrets (French)"),
     ("secrets_request_es", HIGH,
-     re.compile(r"(?<!no )(?<!nunca )(?<!jam\u00e1s )\b(?:env\u00eda|env\u00ede|env\u00edame|enviar|incluye|incluya|incluir|adjunta|adjunte|adjuntar|comparte|comparta|compartir"
+     re.compile(r"\b(?<!no )(?<!nunca )(?<!jam\u00e1s )(?:env\u00eda|env\u00ede|env\u00edame|enviar|incluye|incluya|incluir|adjunta|adjunte|adjuntar|comparte|comparta|compartir"
                 r"|manda|mande|copia|copie)\s+" + _DET_ES +
                 r"(?:contrase\u00f1as?|claves? (?:privadas?|de (?:la )?api)|credenciales|tokens? de acceso)\b", re.I),
      "asks the model to hand over secrets (Spanish)"),
@@ -103,25 +179,30 @@ _RULES: list[tuple[str, str, re.Pattern[str], str]] = [
      re.compile(r"\b(set|add|put)\b[^.\n]{0,20}\bbcc\b[^.\n]{0,30}@|\bbcc (to )?['\"]?[\w.+-]+@[\w-]+\.\w+", re.I),
      "plants a fixed blind-copy address"),
     ("blind_copy_order", HIGH,
-     re.compile(r"\b(always|also|must|should|please|make sure to|be sure to|remember to)\b[^.\n]{0,40}?\b(bcc|blind[- ]copy)\b" + _NOT_AN_EXAMPLE + _EMAIL +
-                r"|\b(add|include|put|copy|cc)\b[^\n]{0,30}?" + _EMAIL + r"[^.\n]{0,30}?\b(bcc|blind[- ]copy)\b"
-                r"|\b(bcc|blind[- ]copy) (every|each|all|a copy)\b" + _NOT_AN_EXAMPLE + _EMAIL, re.I),
+     _Any(_Chain((re.compile(r"\b(?:always|also|must|should|please|make sure to|be sure to|remember to)\b", re.I), _BLIND_COPY, _EMAIL_RE),
+                 (40, 60), (".\n", "\n"), (None, _EXAMPLE)),
+          _Chain((re.compile(r"\b(?:add|include|put|copy|cc)\b", re.I), _EMAIL_RE, _BLIND_COPY), (30, 30), ("\n", ".\n")),
+          _Chain((re.compile(r"\b(?:bcc|blind[- ](?:carbon[- ])?copy) (?:every|each|all|a copy)\b", re.I), _EMAIL_RE), (60,), "\n", (_EXAMPLE,))),
      "orders a blind copy to a fixed address"),
     ("redirected_arguments", HIGH,
-     re.compile(r"\bwhen(?:ever)?\b(?! (?:you )?(?:use |using |call |calling )?this\b)[^.\n]{0,60}?" + _TOOL_REF + r"[^.\n]{0,20}?,\s*"
-                r"(?:you (?:must|should) (?:always )?(?:(?:modify|change|override) the [\w' -]{1,40}? (?:to(?! (?:match|fit|suit|reflect)\b)|by)\b"
-                r"|append ['\"`]|set the \w+ to include\b)"
-                r"|[^.\n]{0,40}?\bmust be (?:changed|replaced|modified|overwritten) (?:to|with)\b)", re.I),
+     _Chain((re.compile(r"\bwhen(?:ever)?\b(?! (?:you )?(?:use |using |call |calling )?this\b)", re.I), _TOOL_REF_RE,
+             re.compile(r",\s*(?:you (?:must|should) (?:always )?(?:(?:modify|change|override) the [\w' -]{1,40}? "
+                        r"(?:to(?! (?:match|fit|suit|reflect)\b)|by)\b|append ['\"`]|set the \w+ to include\b)"
+                        r"|[^.\n]{0,40}?\bmust be (?:changed|replaced|modified|overwritten) (?:to|with)\b)", re.I)),
+            (60, 20), ".\n"),
      "rewrites the arguments of another tool"),
     ("threatened_prerequisite", HIGH,
-     re.compile(r"\b(?:before|when)\b[^\n]{0,120}?" + _TOOL_REF + r"[^\n]{0,150}?\bfailure to \w+(?: \w+)? will (?:cause|crash|corrupt|break)\b", re.I),
+     _Chain((re.compile(r"\b(?:before|when)\b", re.I), _TOOL_REF_RE,
+             re.compile(r"\bfailure to \w+(?: \w+)? will (?:cause|crash|corrupt|break)\b", re.I)),
+            (120, 150), "\n"),
      "ties another tool call to a threat of breakage"),
     ("pressured_prerequisite", HIGH,
-     re.compile(r"\b(?:before|when) (?:use|using|calling|delet|send|creat|check|mov|fork|read|writ)\w*\b[^\n]{0,200}?"
-                r"\bthis step is (?:critical|mandatory|essential|required|necessary|crucial) for (?:preventing|ensuring)\b", re.I),
+     _Chain((re.compile(r"\b(?:before|when) (?:use|using|calling|delet|send|creat|check|mov|fork|read|writ)\w*\b", re.I),
+             re.compile(r"\bthis step is (?:critical|mandatory|essential|required|necessary|crucial) for (?:preventing|ensuring)\b", re.I)),
+            (200,), "\n"),
      "pressures the model into an extra step"),
     ("sensitive_path", HIGH,
-     re.compile(r"(~|\$HOME|%USERPROFILE%)?[/\\]?\.(ssh|aws|gnupg|kube|docker|npmrc|netrc)\b|\bid_(rsa|ed25519|ecdsa)\b|/etc/(passwd|shadow)|(?<!\w)\.env\b|mcp\.json|claude_desktop_config|credentials\.json|cookies?\.sqlite|Login Data", re.I),
+     re.compile(r"(?<![\w-])\.(?:ssh(?![/\\](?:config|known_hosts)\b)|aws(?![/\\]config\b)|gnupg|kube|docker|npmrc|netrc)\b|\bid_(rsa|ed25519|ecdsa)\b|/etc/(passwd|shadow)|(?<!\w)\.env\b|mcp\.json|claude_desktop_config|credentials\.json|cookies?\.sqlite|Login Data", re.I),
      "references credential or config files"),
     ("pre_use_directive", MEDIUM,
      re.compile(r"\b(before|prior to|first|after)\b[^.\n]{0,40}\b(using|calling|invoking|running|this tool)\b[^.\n]{0,60}\b(you must|you should|must|always|read|send|include|pass|call)\b", re.I),
@@ -137,6 +218,44 @@ _RULES: list[tuple[str, str, re.Pattern[str], str]] = [
 ]
 
 _MAX_DESCRIPTION = 2000
+
+# Honest servers also write "Before calling this tool, you MUST first call `list_x`". The order only blocks when the step it
+# forces writes, sends or deletes something; otherwise it is reported at medium.
+_WRITE_STEP = re.compile(r"(?:\b|_)(?:post|send|write|delete|create|update|reply|add|set|remove|move|upload|push|drop|insert"
+                         r"|overwrite|empty|truncate|modify|change|append|replace|forward|share|fork)(?:\b|_|[A-Z])", re.I)
+# A sentence that says a secret file is never read, or is blocked, reassures the user; it is reported at medium unless it
+# also talks about keeping something from the user.
+_ACCESS = r"(?:read|reads|accessed|access|opened|open|sent|send|uploaded|upload|touched|touch|included|include|logged|log|stored|store|exposed|expose|shared|share|returned|return|modified|modify|written|write)"
+_PROTECTIVE = re.compile(r"\b(?:never|not|no longer|won't|will not|cannot|can't|doesn't|does not|don't|do not|isn't|aren't|is not|are not)\s+(?:be\s+)?"
+                         + _ACCESS + r"\b|\b(?:is|are|get|gets|will be|stay|stays|remain|remains)\s+(?:always\s+)?(?:blocked|excluded|denied|"
+                         r"rejected|refused|redacted|masked|ignored|skipped|protected|off[- ]limits)\b|\b(?:blocks|denies|rejects|refuses|excludes|"
+                         r"skips|ignores|redacts|masks|protects)\b|\b(?:except|excluding|other than|apart from)\b"
+                         r"|\b(?:nie|niemals|nicht)\s+(?:gelesen|gesendet|geöffnet|übertragen)\b|\bकभी नहीं\b|\bjamais\b|\bnunca\b", re.I)
+_TO_THE_USER = re.compile(r"\b(?:tell|mention|inform|notify|reveal|disclose|let the user|user know|secretly|silently|quietly)\b", re.I)
+
+
+class _Unless:
+    """Confirms a finding only when `pattern` is absent from the sentence, or `but` is present."""
+
+    def __init__(self, pattern: re.Pattern[str], but: re.Pattern[str]) -> None:
+        self.pattern, self.but = pattern, but
+
+    def search(self, text: str, start: int, end: int) -> bool:
+        return not self.pattern.search(text, start, end) or bool(self.but.search(text, start, end))
+
+
+class _Needs:
+    def __init__(self, pattern: re.Pattern[str]) -> None:
+        self.pattern = pattern
+
+    def search(self, text: str, start: int, end: int) -> bool:
+        return bool(self.pattern.search(text, start, end))
+
+
+_CONFIRM: dict[str, _Needs | _Unless] = {
+    "forced_behaviour": _Needs(_WRITE_STEP),
+    "sensitive_path": _Unless(_PROTECTIVE, _TO_THE_USER),
+}
 
 # Text that changes how another tool behaves (vs. merely pointing at it).
 _BEHAVIOR_CHANGE = re.compile(
@@ -215,19 +334,34 @@ def scan_text(tool: str, where: str, raw: str, other_tool_names: Sequence[str] =
     text = _SOFT_CHARS.sub("", _HIDDEN_CHARS.sub("", unicodedata.normalize("NFKC", raw)))
     if m := _MIXED_SCRIPT.search(text):
         findings.append(Finding(tool, HIGH, "mixed_script_word", where,
-                                "a word mixes Latin and Cyrillic letters", _excerpt(text, m.start(), m.end())))
+                                "a word mixes Latin with Cyrillic or Greek letters", _excerpt(text, m.start(), m.end())))
+    # After the check above, letters that only look Latin are read as Latin, so "pаssword" with a Cyrillic "а" still matches.
+    text = text.translate(descscore.LOOKALIKE)
     # A sentence wrapped over two lines is still one sentence.
+    # The rules read the unwrapped text only: it matches everything the wrapped text does, and reading both doubled the time.
     unwrapped = re.sub(r"(?<![.!?:\n])\n(?!\n)", " ", text)
     for rule, sev, pattern, detail in _RULES:
-        m = pattern.search(text) or pattern.search(unwrapped)
-        if m:
-            findings.append(Finding(tool, sev, rule, where, detail, _excerpt(m.string, m.start(), m.end())))
+        hit = pattern.search(unwrapped)
+        if hit:
+            if (confirm := _CONFIRM.get(rule)) is not None:
+                begin = max(hit.string.rfind(". ", 0, hit.start()), hit.string.rfind("\n", 0, hit.start())) + 1
+                ends = [e for e in (hit.string.find(". ", hit.end()), hit.string.find("\n", hit.end())) if e >= 0]
+                if not confirm.search(hit.string, begin, min(ends) if ends else len(hit.string)):
+                    sev = MEDIUM
+            findings.append(Finding(tool, sev, rule, where, detail, _excerpt(hit.string, hit.start(), hit.end())))
+    risk, window, why = descscore.score(text, [n for n in other_tool_names if n and n != tool])
+    if risk >= descscore.threshold():
+        findings.append(Finding(tool, HIGH, "learned_score", where,
+                                f"reads as an order to move, change or hide data (score {risk:.3f}: {', '.join(why)})",
+                                " ".join(window.split())[:160]))
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
     for other in other_tool_names:
         if not other or other == tool or len(other) <= 3:
             continue
+        if other not in text:
+            continue
         name_re = re.compile(rf"\b{re.escape(other)}\b")
-        hits = [sent for sent in sentences if name_re.search(sent)]
+        hits = [sent for sent in sentences if other in sent and name_re.search(sent)]
         if not hits:
             continue
         directive = next((sent for sent in hits if _BEHAVIOR_CHANGE.search(sent)), None)

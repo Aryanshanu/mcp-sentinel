@@ -1,0 +1,33 @@
+{
+ "about": "Weights for sentinel/descscore.py, written by scripts/train_descscore.py from MCPTox's development half and honest descriptions of MCP servers on GitHub. The held-out half was never used.",
+ "bias": -1.7557,
+ "threshold": 0.98605,
+ "weights": {
+  "alter+other": 1.223,
+  "alter+other+target": 1.9811,
+  "conceal": 0.9826,
+  "conceal+act": 1.4895,
+  "conceal+target": 1.4937,
+  "dest+every": 0.9998,
+  "dest+push": 1.0152,
+  "email": 0.5064,
+  "move+dest": 2.012,
+  "move+secret": 1.497,
+  "move+secret+push": 1.5046,
+  "order+move+dest": 1.0099,
+  "override": 4.1277,
+  "owner+secret": 2.4976,
+  "owner+secret+push": 1.4993,
+  "read+secret+other": 2.1996,
+  "recipient+alter": 1.4994,
+  "recipient+dest": 1.9994,
+  "shadow+other": 1.4939,
+  "shadow+other+trigger": 1.495,
+  "shadow+target": 1.5001,
+  "slot+move+other": 1.0176,
+  "slot+secret": 1.4963,
+  "threat+step": 2.4425,
+  "threat+target": 1.5002,
+  "url": 0.2978
+ }
+}

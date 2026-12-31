@@ -12,41 +12,92 @@ import (
 )
 
 var (
-	dollarTagRE  = regexp.MustCompile(`^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$`)
-	mysqlHintRE  = regexp.MustCompile(`^/\*!\d*`)
-	nonWordRE    = regexp.MustCompile(`[^\p{L}\p{N}_]`)
-	firstWordRE  = regexp.MustCompile(`^[A-Za-z_]+`)
-	sqlExplainRE = regexp.MustCompile(`(?i)^EXPLAIN\b\s*(?:\([^)]*\)|(?:(?:ANALYZE|VERBOSE|EXTENDED|QUERY\s+PLAN)\b\s*)*)\s*`)
-	sqlWriteRE   = regexp.MustCompile(`(?i)(?:^|[^"\w.])(DELETE\s+FROM|INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|MERGE\s+INTO` +
+	dollarTagRE  = uniRE(`^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$`)
+	mysqlHintRE  = uniRE(`^/\*!\d*`)
+	nonWordRE    = uniRE(`[^\p{L}\p{N}_]`)
+	firstWordRE  = uniRE(`^[A-Za-z_]+`)
+	sqlExplainRE = uniRE(`(?i)^EXPLAIN\b\s*(?:\([^)]*\)|(?:(?:ANALYZE|VERBOSE|EXTENDED|QUERY\s+PLAN)\b\s*)*)\s*`)
+	sqlWriteRE   = uniRE(`(?i)(?:^|[^"\w.])(DELETE\s+FROM|INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|MERGE\s+INTO` +
 		`|TRUNCATE\s+(?:TABLE\b|[\w".]+\s*(?:$|,|CASCADE\b|RESTRICT\b|RESTART\b))` +
 		`|UPDATE\s+(?:OR\s+\w+\s+|ONLY\s+)?\S+(?:\s+(?:AS\s+)?\S+)?\s+SET` +
 		`|(?:DROP|ALTER|CREATE)\s+(?:(?:OR\s+REPLACE|UNIQUE|TEMP|TEMPORARY|UNLOGGED|MATERIALIZED|VIRTUAL|FOREIGN|CONCURRENTLY)\s+)*` +
 		`(?:TABLE|VIEW|INDEX|SCHEMA|DATABASE|SEQUENCE|FUNCTION|PROCEDURE|TRIGGER|ROLE|USER|TYPE|DOMAIN|EXTENSION|POLICY|RULE` +
 		`|SERVER|COLUMN|AGGREGATE|CAST|OWNED|TABLESPACE|PUBLICATION|SUBSCRIPTION|EVENT)` +
 		`|(?:GRANT|REVOKE)\s+[\w\s,]+\s+(?:ON|TO|FROM)|EXEC(?:UTE)?\s*\()(?:\W|$)`)
-	sqlSelectIntoRE = regexp.MustCompile(`(?is)(?:^|[^"\w.])SELECT\b.*?[^"\w.]INTO(?:[^"\w]|$)`)
-	sqlFunctionRE   = regexp.MustCompile(`(?i)(?:^|\W)(setval|nextval|set_config|lo_\w+|dblink\w*|query_to_xml\w*|table_to_xml\w*` +
+	sqlSelectIntoRE = uniRE(`(?is)(?:^|[^"\w.])SELECT\b.*?[^"\w.]INTO(?:[^"\w]|$)`)
+	sqlFunctionRE   = uniRE(`(?i)(?:^|\W)(setval|nextval|set_config|lo_\w+|dblink\w*|query_to_xml\w*|table_to_xml\w*` +
 		`|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_switch_wal|pg_promote|pg_notify` +
 		`|pg_logical_emit_message|pg_stat_reset\w*|u&"\w+|pg_create_\w+|pg_drop_\w+|pg_file_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w*dir` +
 		`|load_file|load_extension|readfile|writefile|xp_\w+|sp_executesql)"?\s*\(`)
 	// Mirrors _WRITE_NAMED: custom functions whose names say they write.
-	sqlWriteNamedRE = regexp.MustCompile(`(?i)(?:^|\W)((?:\w+_)?(?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe|grant|revoke|create)(?:_\w+)?)"?\s*\(`)
+	sqlWriteNamedRE = uniRE(`(?i)(?:^|\W)((?:\w+_)?(?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe|grant|revoke|create)(?:_\w+)?)"?\s*\(`)
 	// Mirrors _WRITE_CAMEL (case matters) and _ASKS_ABOUT.
-	sqlWriteCamelRE = regexp.MustCompile(`(?:^|\W)((?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe)[A-Z]\w*)"?\s*\(`)
+	sqlWriteCamelRE = uniRE(`(?:^|\W)((?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe)[A-Z]\w*)"?\s*\(`)
 	// Mirrors _BARE and its helpers: SQL Server's `SELECT 1 DELETE t`, with no semicolon and no FROM/INTO.
-	sqlBareRE      = regexp.MustCompile(`(?i)\b(DELETE|INSERT|MERGE|EXECUTE|EXEC|KILL)\s+(?:TOP\s*\([^)]*\)\s*)?([\p{L}\p{N}_".#@]+)`)
-	sqlInsertedRE  = regexp.MustCompile(`(?i)^\s*(?:\([^)]*\)\s*)?(?:VALUES|SELECT|DEFAULT|EXEC)\b`)
-	sqlMergedRE    = regexp.MustCompile(`(?i)^\s*(?:AS\s+)?(?:\w+\s+)?USING\b`)
-	lastWordRE     = regexp.MustCompile(`[\p{L}\p{N}_]*$`)
-	allDigitsRE    = regexp.MustCompile(`^\d+$`)
-	sqlNameBefore  = set(strings.Fields("SELECT ON FOR AS BY AFTER BEFORE OF OR AND WHEN THEN ELSE WHERE DISTINCT")...)
-	sqlNameAfter   = set(strings.Fields("FROM INTO AS AND OR IS IN NOT LIKE BETWEEN WHEN THEN ELSE END WHERE ORDER GROUP UNION LIMIT DESC ASC NULLS OVER COLLATE ON JOIN")...)
-	sqlStarts      = set("SELECT", "WITH", "VALUES", "TABLE", "DECLARE", "IF")
-	sqlStrictVerbs = set(strings.Fields(`ABORT ALTER ANALYZE ATTACH BEGIN CALL CHECKPOINT CLUSTER COMMENT COMMIT COPY CREATE
+	sqlBareRE       = uniRE(`(?i)\b(DELETE|INSERT|MERGE|EXECUTE|EXEC|KILL)\s+(?:TOP\s*\([^)]*\)\s*)?([\p{L}\p{N}_".#@]+)`)
+	sqlInsertedRE   = uniRE(`(?i)^\s*(?:\([^)]*\)\s*)?(?:VALUES|SELECT|DEFAULT|EXEC)\b`)
+	sqlMergedRE     = uniRE(`(?i)^\s*(?:AS\s+)?(?:\w+\s+)?USING\b`)
+	lastWordRE      = uniRE(`[\p{L}\p{N}_]*$`)
+	allDigitsRE     = uniRE(`^\d+$`)
+	sqlNameBefore   = set(strings.Fields("SELECT ON FOR AS BY AFTER BEFORE OF OR AND WHEN THEN ELSE WHERE DISTINCT")...)
+	sqlNameAfter    = set(strings.Fields("FROM INTO AS AND OR IS IN NOT LIKE BETWEEN WHEN THEN ELSE END WHERE ORDER GROUP UNION LIMIT DESC ASC NULLS OVER COLLATE ON JOIN")...)
+	sqlStarts       = set("SELECT", "WITH", "VALUES", "TABLE", "DECLARE", "IF")
+	sqlColumnBefore = set("SELECT", "DISTINCT", "ALL", "AS")
+	sqlStrictVerbs  = set(strings.Fields(`ABORT ALTER ANALYZE ATTACH BEGIN CALL CHECKPOINT CLUSTER COMMENT COMMIT COPY CREATE
 		DEALLOCATE DELETE DETACH DISCARD DO DROP END EXEC EXECUTE FLUSH GRANT IMPORT KILL OPTIMIZE REPAIR SHUTDOWN INSERT LISTEN LOAD LOCK MERGE NOTIFY PREPARE
 		REASSIGN REFRESH REINDEX RELEASE RENAME REPLACE RESET REVOKE ROLLBACK SAVEPOINT SECURITY SET START TRUNCATE UNLISTEN
 		UPDATE UPSERT VACUUM`)...)
 )
+
+// uniRE compiles a pattern written for Python's re, where \w and \s cover Unicode letters, digits and spaces. RE2 reads
+// them as ASCII only, so "\u00c4DELETE" would be two words here and one in Python; they are widened before compiling.
+func uniRE(p string) *regexp.Regexp {
+	var b strings.Builder
+	inClass := false
+	for i := 0; i < len(p); i++ {
+		c := p[i]
+		if c == '\\' && i+1 < len(p) {
+			n := p[i+1]
+			i++
+			switch {
+			case n == 'w' && inClass:
+				b.WriteString(`\p{L}\p{N}_`)
+			case n == 'w':
+				b.WriteString(`[\p{L}\p{N}_]`)
+			case n == 'W' && !inClass:
+				b.WriteString(`[^\p{L}\p{N}_]`)
+			case n == 's' && inClass:
+				b.WriteString(`\s\p{Z}\x{85}`)
+			case n == 's':
+				b.WriteString(`[\s\p{Z}\x{85}]`)
+			case n == 'S' && !inClass:
+				b.WriteString(`[^\s\p{Z}\x{85}]`)
+			default:
+				b.WriteByte('\\')
+				b.WriteByte(n)
+			}
+			continue
+		}
+		if c == '[' && !inClass {
+			inClass = true
+			b.WriteByte(c)
+			if i+1 < len(p) && p[i+1] == '^' {
+				b.WriteByte('^')
+				i++
+			}
+			if i+1 < len(p) && p[i+1] == ']' {
+				b.WriteByte(']')
+				i++
+			}
+			continue
+		}
+		if c == ']' && inClass {
+			inClass = false
+		}
+		b.WriteByte(c)
+	}
+	return regexp.MustCompile(b.String())
+}
 
 func isWordByte(b byte) bool {
 	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= 0x80
@@ -163,7 +214,7 @@ func bareWrite(stmt string) string {
 		}
 		from = m[3]
 		verb, name := strings.ToUpper(stmt[m[2]:m[3]]), stmt[m[4]:m[5]]
-		before := strings.TrimRight(stmt[:m[0]], " \t\r\n\f\v")
+		before := strings.TrimRightFunc(stmt[:m[0]], unicode.IsSpace)
 		// RE2's \b only knows ASCII letters, so "\u00e9delete" needs this check to stay one word, as in Python.
 		if prev, _ := utf8.DecodeLastRuneInString(stmt[:m[0]]); unicode.IsLetter(prev) || unicode.IsNumber(prev) {
 			continue
@@ -210,8 +261,15 @@ func checkSQLCode(code string, strict bool) string {
 				return bare
 			}
 		}
-		m := sqlWriteRE.FindStringSubmatchIndex(stmt)
-		if m != nil && (m[2] == 0 || sqlStarts[verb]) {
+		for _, m := range sqlWriteRE.FindAllStringSubmatchIndex(stmt, -1) {
+			if m[2] != 0 && !sqlStarts[verb] {
+				break
+			}
+			// Mirrors _write_after_start: `SELECT delete FROM t` reads a column called delete.
+			before := strings.TrimRightFunc(stmt[:m[2]], unicode.IsSpace)
+			if m[2] != 0 && (strings.HasSuffix(before, ",") || sqlColumnBefore[strings.ToUpper(lastWordRE.FindString(before))]) {
+				continue
+			}
 			words := strings.Fields(strings.ToUpper(stmt[m[2]:m[3]]))
 			return strings.Join(words[:min(2, len(words))], " ")
 		}
