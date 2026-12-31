@@ -19,6 +19,8 @@
 
 </div>
 
+**Measured on a public benchmark:** results, including what it misses, are in [BENCHMARKS.md](BENCHMARKS.md).
+
 ## Without Sentinel, and with it
 
 You ask your AI to email Alice. The AI hands the job to a small helper program, called an MCP server. You cannot see what it does.
