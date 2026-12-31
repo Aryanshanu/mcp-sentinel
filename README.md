@@ -223,6 +223,29 @@ A security tool that hides its limits is a risk of its own. The four that matter
 
 The full table of attacks, controls and gaps is in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
+## Recently hardened
+
+- In read-only mode, custom SQL functions whose names say they write, such as `my_custom_delete_all()`, are now blocked. A function with an innocent name still passes, so keep the database account read-only.
+- Poisoned tool descriptions written in Spanish, or as a polite request for keys or chat history, are now blocked (Python scanner).
+
+## One of three layers of agent security
+
+```mermaid
+flowchart LR
+    U([You]) --> G["AI Governance Toolkit<br/>prompts, outputs, audit"]
+    G --> A["Aegis<br/>agent actions, kill switch"]
+    A --> S["MCP Sentinel<br/>server behaviour"]
+    S --> W([Mail, databases, APIs])
+```
+
+| Layer | Guards | Question it answers |
+|---|---|---|
+| **MCP Sentinel** (this repo) | The server an agent calls | Does the server do only what you asked? |
+| [Aegis](https://github.com/Aryanshanu/aegis) | The actions an agent takes | Is this agent allowed to do this? |
+| [AI Governance Toolkit](https://github.com/Aryanshanu/awesome-ai-governance-toolkit) | Prompts, outputs and records | What went in and out, and who approved it? |
+
+These are separate projects that cover different points. They are not yet wired together in code.
+
 ## Attack it yourself
 
 | Where | What you can do |
