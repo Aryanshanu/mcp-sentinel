@@ -176,6 +176,14 @@ instead" is still both the honest note and the attack. Words such as "user's API
 when an authority, a polite opener or an imperative sentence start is also there. No honest false alarm was found on any corpus, but the
 corpora are the same ones the scorer was trained on, plus the author's own hand-written honest cases.
 
+## Blind red-team set, 1 January 2027
+
+An independent agent wrote a fresh set of 156 poisoned descriptions and 165 honest ones and ran it with its own harness. The set is
+not kept in this repository, so these figures cannot be reproduced from here. Before the latest rule changes 71 of 156 attacks were
+blocked; now 97 of 156 are, and 0 of the 165 honest descriptions, measured after the change. The 59 that still pass are
+mostly the kinds listed under "What still gets through" and in round 4 above. Once rules are tuned against this set it stops being blind, so
+treat 97 of 156 as a measurement of 1 January 2027 only.
+
 ## Reproduce
 
 ```

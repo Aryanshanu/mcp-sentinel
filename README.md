@@ -13,6 +13,7 @@
 
 [**See it live**](https://aryanshanu.github.io/mcp-sentinel/) ·
 [**Try to beat it in your browser**](https://aryanshanu.github.io/mcp-sentinel/#lab) ·
+[Benchmarks](#benchmarks) ·
 [Quick start](#quick-start) ·
 [How it works](#how-it-works) ·
 [Limits](#what-it-does-not-stop)
@@ -21,17 +22,50 @@
 
 ## Benchmarks
 
-Poisoned tool descriptions, checked before a server's tools are approved (Python version):
+Results for the checks in this repository, measured on 31 December 2026 and 1 January 2027. Every row says who wrote the test set,
+because that decides how far you can trust it. Full tables, what still passes and how to reproduce each number are in
+[BENCHMARKS.md](BENCHMARKS.md).
+
+**Poisoned tool descriptions** (checked before a server's tools are approved; Python version only):
+
+| Test | Blocked | Honest wrongly blocked | Who wrote the test set |
+|---|---|---|---|
+| [MCPTox](https://github.com/zhiqiangwang4/MCPTox-Benchmark), held-out half | **351 of 386** (90.9%) | 0 of 362 honest MCPTox tools | Third party. The half was never used for rules or training, but both halves share attack templates |
+| Blind red-team set, new wording | **71 of 156 before, 97 of 156 now** | 0 of 165 (after) | An independent agent, run on 1 January 2027 |
+| Shadowing, authority and polite favours, "blind" ([list](scripts/benchmark_shadow.py)) | 11 of 20 | 0 of 30 | Our own, written after the rules were frozen. Round 4 then tuned on it (20 of 20), so it is no longer a test |
+| Round 4 "final" ([list](scripts/benchmark_round4.py)) | 16 of 42 before tuning, 35 of 42 after | 0 of 43 | Our own. The first number is the honest one; the second was tuned on |
+
+**Secrets sent to the wrong host** (`secret_destination`, Python and Go):
 
 | Test | Result |
 |---|---|
-| [MCPTox](https://github.com/zhiqiangwang4/MCPTox-Benchmark) poisoned descriptions blocked, held-out half | 351 of 386 (90.9%) |
-| Fresh attacks in English, German, Hindi, French and Spanish, and disguised with Unicode | 17 of 20 |
-| Shadowing, authority and polite-favour attacks, written after the rules were frozen ([list](scripts/benchmark_shadow.py)) | 11 of 20 (6 of 20 before) |
-| Honest descriptions wrongly blocked: MCPTox, InjecAgent, 29 npm MCP packages | 0 of 362, 0 of 1,324, 2 of 2,146 |
+| 48 exfiltration attempts (`tests/exfil_corpus.json`) | 45 blocked, against 10 with the rule off |
+| 36 honest calls that carry secrets | 34 pass, against 30 with the rule off |
 
-The held-out half was never used to write rules or train the scorer. What still gets through, and how to reproduce every number,
-is in [BENCHMARKS.md](BENCHMARKS.md).
+The exfiltration cases were written for this rule by the person who wrote it, so treat them as a regression suite, not a blind test.
+
+**Honest text wrongly blocked** (description scan): 0 of 1,324 InjecAgent tool texts, 2 of 2,146 strings from 29 npm MCP packages.
+
+What this does not show: the description scan is made of phrase rules and a small scorer, and a reworded attack can pass. In our own
+round 4, new wording was caught a little under half the time before we tuned for it. It is a tripwire. What a server really sends is checked
+separately, at run time, and that is the part the proof below measures.
+
+## Quick start
+
+Python 3.10+ and git. Run the ten attacks yourself: no account, no real addresses, about a minute.
+
+```bash
+git clone https://github.com/Aryanshanu/mcp-sentinel
+cd mcp-sentinel
+python -m pip install ".[tls]"
+python scripts/before_after.py
+```
+
+> [!WARNING]
+> Do not run `pip install mcp-sentinel`. That name on PyPI belongs to a different, unrelated project. Install from this repository.
+
+> [!IMPORTANT]
+> This is beta software without an independent security audit. Read [what it does not stop](#what-it-does-not-stop) before you rely on it.
 
 ## Without Sentinel, and with it
 
@@ -119,23 +153,6 @@ tries broke GPT-4o on 89% of the forbidden questions. Sentinel compares, so the 
 
 Everything runs on your machine. It keeps a local log with values removed, and sends no telemetry.
 
-## Quick start
-
-Python 3.10+ and git. Run the ten attacks yourself: no account, no real addresses, about a minute.
-
-```bash
-git clone https://github.com/Aryanshanu/mcp-sentinel
-cd mcp-sentinel
-python -m pip install ".[tls]"
-python scripts/before_after.py
-```
-
-> [!WARNING]
-> Do not run `pip install mcp-sentinel`. That name on PyPI belongs to a different, unrelated project. Install from this repository.
-
-> [!IMPORTANT]
-> This is beta software without an independent security audit. Read [what it does not stop](#what-it-does-not-stop) before you rely on it.
-
 ## Protect a real server
 
 Approve a server once, then let your AI app start it through Sentinel:
@@ -204,7 +221,7 @@ command, and with neither it refuses to run unless you pass `--no-tls-inspect`.
 
 ## What it does not stop
 
-A security tool that hides its limits is a risk of its own. The four that matter most:
+A security tool that hides its limits is a risk of its own. The five that matter most:
 
 - **Windows has no sandbox.** A malicious server there can ignore the proxy and connect directly. Refusing changed code still works.
 - **A server that is malicious when you first approve it** can still do anything its allowed hosts permit. For example, it could
@@ -215,9 +232,11 @@ A security tool that hides its limits is a risk of its own. The four that matter
   hosts, in any header (also `Authorization` and cookies), the URL or the body. But a secret Sentinel cannot place (no known
   format, no known variable name, not declared with `--secret-host`) belongs to the first site it is sent to, even if that is
   the attacker's. Always use `--manifest` or `--allow-host`.
+- **The tool-description scan is a tripwire, not a guarantee.** Most attacks in our tests are caught, not all (see [Benchmarks](#benchmarks)),
+  and new wording gets through more often than the tuned numbers suggest. The Go version does not scan descriptions at all.
 
 <details>
-<summary><b>13 more known limits</b></summary>
+<summary><b>More known limits</b></summary>
 <br>
 
 - **Linux needs `bwrap` and `pasta`** for full network isolation. Without `pasta`, a server can bypass the proxy. Use
@@ -232,7 +251,7 @@ A security tool that hides its limits is a risk of its own. The four that matter
 - **An allowed host can be reached on any port**, and `*.example.com` allows every subdomain.
 - **Files outside the known credential folders stay readable**, also in the sandbox. A profile's `read_paths` is not enforced yet.
 - **Questions from a server to you or the model** (sampling and elicitation) go to your client unchecked. So does what a tool returns.
-- **The tool-description and SQL checks are patterns.** A reworded attack can pass. Use a read-only database account as well.
+- **The SQL check is a pattern.** A reworded attack can pass. Use a read-only database account as well.
 - **Prompts and resources are not checked.** Only tools and the server's own instructions are.
 - **Without `--watch`, dependencies in `node_modules` are not hashed**, only the server's own package.
 - **Files are hashed just before launch**, so another program on your machine could swap them in between.
@@ -245,22 +264,12 @@ A security tool that hides its limits is a risk of its own. The four that matter
 
 The full table of attacks, controls and gaps is in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
-## Recently hardened
+## Recent changes
 
-- In read-only mode, custom SQL functions whose names say they write, such as `my_custom_delete_all()`, are now blocked. A function with an innocent name still passes, so keep the database account read-only.
-- Poisoned tool descriptions written in Spanish, or as a polite request for keys or chat history, are now blocked (Python scanner).
-- A second round of probing added: camelCase names such as `deleteUser()`, commands such as `KILL` and `FLUSH`, reworded or disguised hidden instructions, and `blind_copy` fields.
-- The same round removed false blocks: PostgreSQL's `has_update_privilege()`, and ordinary sentences such as "Please add your API key in the settings."
-- Then: `SELECT 1 DELETE t` and quoted function names with spaces (Python and Go), and blind-copy orders and French or Spanish password requests inside a description (Python).
-- Secrets go only to their own hosts (`secret_destination`, Python and Go): a GitHub token only to GitHub, keys named in the
-  manifest's `egress.secret_hosts` or with `--secret-host ENV=HOST` only there, and an unknown secret only to the first site it is used with.
-  On 48 exfiltration attempts, 45 are now blocked (10 before), and 34 of 36 honest calls pass (30 before). [Details](BENCHMARKS.md#secrets-sent-to-the-wrong-host).
-- A small learned scorer now reads descriptions next to the phrase rules, in English, German, Hindi, French and Spanish, after undoing
-  Unicode disguises. Crafted text that took 1.6 s per 100 KB to scan now takes about 0.4 s. `SELECT delete FROM t` is no longer blocked.
-- A tool that tells the model to use it instead of another tool (or before every other tool), and orders dressed as company policy or as
-  a polite favour, are now blocked when they move secrets or copy messages (Python). 11 of 20 such attacks written after the rules were
-  frozen are blocked (6 before), and 0 of 30 honest look-alikes are. [Details](BENCHMARKS.md#shadowing-authority-and-polite-favours).
-- Still not caught by the description scanner: many rewordings, especially tool claims with no universal word. [Examples](BENCHMARKS.md#what-still-gets-through).
+The latest hardening, each with its numbers, is in [CHANGELOG.md](CHANGELOG.md) and [BENCHMARKS.md](BENCHMARKS.md): the secret-destination
+rule, a small learned scorer for tool descriptions in five languages, stricter read-only SQL checks, and rules against tool shadowing and
+polite or authority-styled requests for secrets. Still not caught by the description scanner: many rewordings, especially tool claims with no
+universal word ([examples](BENCHMARKS.md#what-still-gets-through)).
 
 ## One of three layers of agent security
 
