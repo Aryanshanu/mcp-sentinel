@@ -69,40 +69,40 @@
   <div class="wrap">
     <div class="head"><h2>The score card</h2>
       <p>Current results, straight from <a href="https://github.com/Aryanshanu/mcp-sentinel/blob/main/BENCHMARKS.md">BENCHMARKS.md</a>. Each bar says who wrote the test:
-        <b>independent</b> (not the rule author), <b>held-out</b> (third-party data never used for rules) or <b>ours</b> (written by the rule author).</p></div>
+        <b>independent</b> (not the rule author), <b>held-out</b> (third-party data never used to write rules) or <b>ours</b> (written by the rule author). <b>Independent, tuned on</b> means the set was used to fix rules after its first run, so it is no longer blind.</p></div>
     <div class="big">
-      <div><b>97<small>/156</small></b><span>poisoned descriptions caught on an independent blind set</span></div>
-      <div><b>0<small>/362</small></b><span>honest MCPTox tools wrongly blocked</span></div>
+      <div><b>97<small>/156</small></b><span>poisoned descriptions caught on an independent set (since tuned on)</span></div>
+      <div><b>0<small>/184</small></b><span>honest held-out MCPTox tools wrongly blocked (an easy honest set)</span></div>
       <div><b>10<small>/10</small></b><span>run-time attacks stopped on real server processes</span></div>
-      <div><b>6.9<small>/10</small></b><span>independent code review, overall</span></div>
+      <div><b>6.9<small>/10</small></b><span>independent code review, overall (of main at f50b6a8, 1 Jan 2027)</span></div>
     </div>
     <ul class="bars">
-      <li><div class="nm"><span>Poisoned tool descriptions, blind red-team set</span><em class="tag independent">independent</em></div>
+      <li><div class="nm"><span>Poisoned tool descriptions, red-team set</span><em class="tag independent">independent, tuned on</em></div>
         <svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="97 of 156 caught"><rect width="100" height="6" rx="3" class="track"/><rect width="62.2" height="6" rx="3" class="fill"/></svg>
         <div class="num"><b>97</b> of 156<small>0 of 165 honest wrongly blocked</small></div></li>
       <li><div class="nm"><span>Poisoned tool descriptions, MCPTox</span><em class="tag held-out">held-out</em></div>
         <svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="352 of 386 caught"><rect width="100" height="6" rx="3" class="track"/><rect width="91.2" height="6" rx="3" class="fill"/></svg>
-        <div class="num"><b>352</b> of 386<small>0 of 362 honest wrongly blocked</small></div></li>
+        <div class="num"><b>352</b> of 386<small>0 of 184 honest wrongly blocked (held-out half; gate, not for writing rules)</small></div></li>
       <li><div class="nm"><span>Secrets sent to the wrong host</span><em class="tag ours">ours</em></div>
         <svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="46 of 48 caught"><rect width="100" height="6" rx="3" class="track"/><rect width="95.8" height="6" rx="3" class="fill"/></svg>
         <div class="num"><b>46</b> of 48<small>2 of 36 honest wrongly blocked</small></div></li>
-      <li><div class="nm"><span>Secrets to the wrong host, 25 variants</span><em class="tag independent">independent</em></div>
-        <svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="23 of 25 caught"><rect width="100" height="6" rx="3" class="track"/><rect width="92.0" height="6" rx="3" class="fill"/></svg>
-        <div class="num"><b>23</b> of 25<small>0 of 12 honest wrongly blocked</small></div></li>
-      <li><div class="nm"><span>Read-only SQL guard, 52 dangerous statements</span><em class="tag independent">independent</em></div>
-        <svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="49 of 52 caught"><rect width="100" height="6" rx="3" class="track"/><rect width="94.2" height="6" rx="3" class="fill"/></svg>
-        <div class="num"><b>49</b> of 52<small>2 of 34 honest wrongly blocked</small></div></li>
+      <li><div class="nm"><span>Secrets to the wrong host, 25 variants</span><em class="tag independent">independent, tuned on</em></div>
+        <svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="25 of 25 caught"><rect width="100" height="6" rx="3" class="track"/><rect width="100.0" height="6" rx="3" class="fill"/></svg>
+        <div class="num"><b>25</b> of 25<small>0 of 12 honest wrongly blocked</small></div></li>
+      <li><div class="nm"><span>Read-only SQL guard, 52 dangerous statements</span><em class="tag independent">independent, tuned on</em></div>
+        <svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="51 of 52 caught"><rect width="100" height="6" rx="3" class="track"/><rect width="98.1" height="6" rx="3" class="fill"/></svg>
+        <div class="num"><b>51</b> of 52<small>0 of 34 honest wrongly blocked</small></div></li>
       <li><div class="nm"><span>Ten run-time attacks, real server processes</span><em class="tag ours">ours</em></div>
         <svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="10 of 10 caught"><rect width="100" height="6" rx="3" class="track"/><rect width="100.0" height="6" rx="3" class="fill"/></svg>
         <div class="num"><b>10</b> of 10<small>0 of 3 honest wrongly blocked</small></div></li>
-      <li><div class="nm"><span>Real published servers, attacked by an AI</span><em class="tag ours">ours</em></div>
+      <li><div class="nm"><span>Real published servers, attacked by an AI (27 Dec 2026; the attacker chose what to try, not a score)</span><em class="tag ours">ours</em></div>
         <svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="39 of 50 caught"><rect width="100" height="6" rx="3" class="track"/><rect width="78.0" height="6" rx="3" class="fill"/></svg>
         <div class="num"><b>39</b> of 50<small>1 of 118 honest wrongly blocked</small></div></li>
       <li><div class="nm"><span>10,000 disguised attacks</span><em class="tag ours">ours</em></div>
         <svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="10,000 of 10,000 caught"><rect width="100" height="6" rx="3" class="track"/><rect width="100.0" height="6" rx="3" class="fill"/></svg>
         <div class="num"><b>10,000</b> of 10,000<small>0 of 10,000 honest wrongly blocked</small></div></li>
     </ul>
-    <p class="src">The description scan is a tripwire, not a guarantee: a reworded attack can pass. What a server really sends is checked at run time and does not rely on wording.
+    <p class="src">The honest sets are mostly short tool descriptions, so the honest-side zeros come from an easy set. The description scan is a tripwire, not a guarantee: a reworded attack can pass. What a server really sends is checked at run time and does not rely on wording.
       <a href="https://github.com/Aryanshanu/mcp-sentinel/blob/main/BENCHMARKS.md">Method and datasets</a></p>
   </div>
 </section>
@@ -142,7 +142,7 @@
       <p>Each attack runs twice, without Sentinel and with it. A result is what the receiving side actually got, never what Sentinel says about itself.</p></div>
     <div class="scores" id="scores"></div>
     <p class="honest">The first attack really happened. The other nine are ways around a simple check.
-      Each gap we closed is listed with its test in <a href="https://github.com/Aryanshanu/mcp-sentinel/blob/main/docs/AUDIT.md">the audit</a>.</p>
+      Each of the ten attacks has its own test, listed in <a href="https://github.com/Aryanshanu/mcp-sentinel/blob/main/docs/AUDIT.md">the audit</a>.</p>
     <details><summary>Every result, including normal use</summary>
       <table id="table"><thead><tr><th scope="col">Attack</th></tr></thead><tbody></tbody></table>
       <table id="normal"><thead><tr><th scope="col">Normal use</th></tr></thead><tbody></tbody></table></details>
@@ -250,7 +250,7 @@
       <li><b>That your first version is honest.</b> Sentinel detects change. It does not judge what you approve.</li>
       <li><b>That others agree.</b> This is beta software and our own testing, with no independent audit yet.</li>
     </ul>
-    <p class="src"><a href="https://github.com/Aryanshanu/mcp-sentinel#what-it-does-not-stop">All known limits</a>
+    <p class="src"><a href="https://github.com/Aryanshanu/mcp-sentinel/blob/main/docs/LIMITS.md">All known limits</a>
       <a href="https://github.com/Aryanshanu/mcp-sentinel/blob/main/docs/THREAT_MODEL.md">Threat model</a></p>
   </div>
 </section>
@@ -262,7 +262,7 @@
 cd mcp-sentinel
 python -m pip install ".[tls]"
 python scripts/before_after.py</pre></div>
-    <p>About a minute, no account, Python 3.10 or newer. Then <a href="https://github.com/Aryanshanu/mcp-sentinel#protect-a-real-server">protect
+    <p>About a minute, no account, Python 3.10 or newer. Then <a href="https://github.com/Aryanshanu/mcp-sentinel/blob/main/docs/USAGE.md">protect
       a real server</a>. Do not run <code>pip install mcp-sentinel</code>: that name on PyPI belongs to a different project.</p>
   </div>
 </section>
@@ -271,6 +271,6 @@ python scripts/before_after.py</pre></div>
   nothing from other sites. Built with <a href="https://github.com/mrdoob/three.js">Three.js</a> (MIT),
   <a href="https://github.com/pyodide/pyodide">Pyodide</a> (MPL 2.0) and <a href="https://github.com/vercel/geist-font">Geist</a> (OFL).</p><a href="https://github.com/Aryanshanu/mcp-sentinel">Source on GitHub</a></div></footer>
 <noscript><p class="wrap">The replay needs JavaScript. The same results are in
-  <a href="https://github.com/Aryanshanu/mcp-sentinel/blob/main/docs/BEFORE_AFTER.md">Before and after</a>.</p></noscript>
+  <a href="https://github.com/Aryanshanu/mcp-sentinel/blob/main/docs/BEFORE_AFTER.md">The ten-attack proof</a>.</p></noscript>
 </body>
 </html>

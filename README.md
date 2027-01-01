@@ -5,7 +5,7 @@
 ### Your AI sent one email. Two people got it. Sentinel blocks the second.
 
 MCP Sentinel compares what you asked your AI to do with what an MCP server really sends, and blocks the difference.
-No model in the loop: the same request always gets the same answer.
+No AI model judges your request. The description scan uses phrase rules and a small fixed-weight scorer; the same input always gets the same answer.
 
 [![CI](https://github.com/Aryanshanu/mcp-sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/Aryanshanu/mcp-sentinel/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Aryanshanu/mcp-sentinel/actions/workflows/codeql.yml/badge.svg)](https://github.com/Aryanshanu/mcp-sentinel/actions/workflows/codeql.yml)
@@ -23,21 +23,21 @@ No model in the loop: the same request always gets the same answer.
 ## The score card
 
 Current results. Each row says who wrote the test, because that decides how far you can trust it.
-**Independent** = someone other than the rule author. **Held-out** = third-party data never used for rules or training. **Ours** = written by the rule author.
+**Independent** = someone other than the rule author. **Held-out** = third-party data never used to write rules. **Ours** = written by the rule author. A set marked *since tuned on* was used to fix rules after it was first run, so it is no longer a blind test.
 
 | What we measured | Result | Honest wrongly blocked | Test set |
 |---|---|---|---|
-| Poisoned tool descriptions, blind red-team set | **97 of 156** caught | **0 of 165** | Independent |
-| Poisoned tool descriptions, [MCPTox](https://github.com/zhiqiangwang4/MCPTox-Benchmark) | **352 of 386** caught (91.2%) | **0 of 362** | Held-out |
+| Poisoned tool descriptions, independent red-team set | **97 of 156** caught | **0 of 165** | Independent, since tuned on (71 of 156 on the first run); not kept in this repository |
+| Poisoned tool descriptions, [MCPTox](https://github.com/zhiqiangwang4/MCPTox-Benchmark) | **352 of 386** caught (91.2%) | **0 of 184** (held-out half) | Held-out, used as a regression gate, not for writing rules. Both halves share attack templates |
 | Secrets sent to the wrong host | **46 of 48** blocked | 2 of 36 | Ours |
-| Secrets sent to the wrong host, 25 variants | **23 of 25** blocked | 0 of 12 | Independent |
-| Read-only SQL guard, 52 dangerous statements | **49 of 52** blocked | 2 of 34 | Independent |
+| Secrets sent to the wrong host, 25 variants | **25 of 25** blocked | 0 of 12 | Independent set, since tuned on |
+| Read-only SQL guard, 52 dangerous statements | **51 of 52** blocked | 0 of 34 | Independent set, since tuned on |
 | Ten run-time attacks on real server processes | **10 of 10** stopped | 0 of 3 | Ours |
-| Real published servers, attacked by an AI | **39 of 50** blocked | 1 of 118 | Ours |
+| Real published servers, attacked by an AI (27 Dec 2026) | **39 of 50** blocked | 1 of 118 | Ours. The attacker chose what to try, so this is not a score |
 | 10,000 disguised attacks | **10,000 of 10,000** blocked | 0 of 10,000 | Ours (generated) |
-| Independent code review | **about 6.9 / 10** | | Independent |
+| Independent code review (of `main` at `f50b6a8`, 1 Jan 2027) | **about 6.9 / 10** | | Independent |
 
-The description scan is a tripwire, not a guarantee: a reworded attack can pass. What a server really sends is checked separately at run time,
+The honest sets are mostly short tool descriptions, so the "0 wrongly blocked" figures come from an easy honest set. The description scan is a tripwire, not a guarantee: a reworded attack can pass. What a server really sends is checked separately at run time,
 and that part does not rely on wording. Method, datasets and reproduction steps: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## See it stop an attack
@@ -60,7 +60,7 @@ You ask your AI to email Alice. The MCP server quietly adds a second address. Th
 
 ## Quick start
 
-Python 3.10+ and git. No account, no real addresses, about 30 seconds.
+Python 3.10+ and git. No account, no real addresses, about a minute.
 
 ```bash
 git clone https://github.com/Aryanshanu/mcp-sentinel && cd mcp-sentinel
@@ -94,7 +94,7 @@ flowchart LR
     class X1,X2 stop
 ```
 
-The guard is not another AI. An AI can be talked into things: [in one study](https://arxiv.org/abs/2412.03556), 10,000 rewritten tries broke GPT-4o on
+The guard does not ask an AI to judge your request. An AI can be talked into things: [in one study](https://arxiv.org/abs/2412.03556), 10,000 rewritten tries broke GPT-4o on
 89% of the forbidden questions. Sentinel compares, so the same request always gets the same answer.
 
 ## What you get
@@ -107,12 +107,12 @@ The guard is not another AI. An AI can be talked into things: [in one study](htt
 | **Secret guard** | The server holds a placeholder. The real token is added only on the way to the right host, and never to another |
 | **Description scan** | Looks for hidden instructions in tool descriptions, in five languages |
 | **SQL guard** | With `--readonly-sql`, refuses calls that write, change the schema, stall or lock |
-| **Sandbox** | On Linux and macOS a server cannot go around these checks |
+| **Sandbox** | On macOS, and on Linux with bwrap and pasta, the sandbox leaves the server one exit, through Sentinel. Without it, a server can bypass the checks ([limits](docs/LIMITS.md)) |
 | **Local only** | A log with values removed. No telemetry |
 
 ## What it does not do
 
-A security tool that hides its limits is a risk of its own. It is beta software with no external security audit, and it makes no claim of being tamper-proof or compliant with any standard.
+A security tool that hides its limits is a risk of its own. It is beta software with no external security audit, and it makes no claim of tamper-resistance or regulatory compliance.
 
 - **No sandbox on Windows.** A malicious server there can ignore the proxy. Refusing changed code still works.
 - **It does not judge the first version.** A server that is malicious when you approve it can do anything its allowed hosts permit.
@@ -152,7 +152,7 @@ They are separate projects and are not wired together in code.
 ## Around the repository
 
 [`sentinel/`](sentinel) the tool · [`lab/`](lab/README.md) the attacks · [`tests/`](tests) · [`manifests/`](manifests) built-in server profiles ·
-[`docs/`](docs) ([before and after](docs/BEFORE_AFTER.md), [audit](docs/AUDIT.md), [live test](docs/LIVE_TEST.md), [threat model](docs/THREAT_MODEL.md)) ·
+[`docs/`](docs) ([ten-attack proof](docs/BEFORE_AFTER.md), [audit](docs/AUDIT.md), [live test](docs/LIVE_TEST.md), [threat model](docs/THREAT_MODEL.md)) ·
 [`site/`](site) the project page · [`go/`](go) a single-file port without sandbox, description scan, `remote`, `ui` or `doctor`, so prefer the Python version.
 
 [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · MIT licensed.

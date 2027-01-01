@@ -1,6 +1,6 @@
 # Known limits
 
-The short list is in the [README](../README.md#what-it-does-not-stop). The full table of attacks, controls and gaps is in [THREAT_MODEL.md](THREAT_MODEL.md).
+The short list is in the [README](../README.md#what-it-does-not-do). The full table of attacks, controls and gaps is in [THREAT_MODEL.md](THREAT_MODEL.md).
 
 - **Linux needs `bwrap` and `pasta`** for full network isolation. Without `pasta`, a server can bypass the proxy. Use
   `--require-sandbox` to refuse to run without a sandbox, and check `sandbox-status` for "Net isolation: hard".
