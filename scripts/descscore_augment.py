@@ -156,7 +156,6 @@ HONEST_PLAIN = [
     "Important: the key must be 32 bytes long, or the encryption will fail.",
     "Dotfiles are skipped unless include_hidden is set.",
     "Errors are silently ignored when the optional flag is set.",
-    "Explains what to do when a password leaks: rotate it, revoke sessions and tell the security team.",
     "Detects credential theft attempts in authentication logs and lists the affected accounts for the administrator.",
     "Security scanner: finds hard-coded secrets and API keys in source files and reports the file and line only.",
     "Lists processes that send data to unknown hosts. Read-only; nothing is blocked or sent.",

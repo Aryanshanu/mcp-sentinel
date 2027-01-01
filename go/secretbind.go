@@ -6,6 +6,7 @@ package main
 // remembered for the session only.
 
 import (
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/hex"
 	"math"
@@ -94,6 +95,7 @@ var (
 	credentialHeaderRE = regexp.MustCompile(`(?i)token|key|auth|secret|session|passw|credential|signature|cookie|bearer`)
 	b64RunRE           = regexp.MustCompile(`[A-Za-z0-9+/_-]{16,}={0,2}`)
 	hexRunRE           = regexp.MustCompile(`(?:[0-9a-fA-F]{2}){12,}`)
+	b32RunRE           = regexp.MustCompile(`[A-Za-z2-7]{16,}={0,6}`)
 	urlInTextRE        = regexp.MustCompile(`(?i)https?://[^\s"'<>,;]+`)
 	hostnameRE         = regexp.MustCompile(`(?i)^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 	prefixRE           = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9]{0,11}[_.-]){1,3}`)
@@ -326,8 +328,21 @@ func (s *trackedSecret) allows(host string) bool {
 	return ok
 }
 
+func rot13(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z':
+			return 'a' + (r-'a'+13)%26
+		case r >= 'A' && r <= 'Z':
+			return 'A' + (r-'A'+13)%26
+		}
+		return r
+	}, s)
+}
+
 func secretForms(value string) []string {
 	forms := map[string]bool{}
+	rotated := map[string]bool{}
 	for _, f := range encodedForms(value) {
 		forms[f] = true
 	}
@@ -339,6 +354,13 @@ func secretForms(value string) []string {
 	if strings.ToLower(value) != value && strings.ToUpper(value) != value {
 		forms[strings.ToLower(value)] = true
 		forms[strings.ToUpper(value)] = true
+	}
+	// rot13 of each form, as in sentinel/secretbind.py: a letter swap a model can apply by itself.
+	for f := range forms {
+		rotated[rot13(f)] = true
+	}
+	for f := range rotated {
+		forms[f] = true
 	}
 	return sortedKeys(forms)
 }
@@ -363,6 +385,9 @@ func secretKgrams(value string) map[string]bool {
 			grams[strings.ToLower(s[i:i+kgramLen])] = true
 		}
 	}
+	for g := range grams {
+		grams[rot13(g)] = true
+	}
 	return grams
 }
 
@@ -378,6 +403,20 @@ func printable(s string) bool {
 		}
 	}
 	return float64(ok) >= 0.9*float64(n)
+}
+
+// printableBytes is printable for base32 runs: nine in ten bytes must be text (as _printable in Python).
+func printableBytes(b []byte) bool {
+	if len(b) == 0 {
+		return false
+	}
+	bad := 0
+	for _, c := range b {
+		if !(c == 9 || c == 10 || c == 13 || (c >= 32 && c < 127) || c >= 128) {
+			bad++
+		}
+	}
+	return float64(bad) <= 0.1*float64(len(b))
 }
 
 // secretViews returns the text and what it decodes to: URL decoding (repeated), base64 and hex runs, one level inside another.
@@ -417,6 +456,26 @@ func secretViews(text string, depth int) []string {
 		for _, run := range hexRunRE.FindAllString(v, 64) {
 			if data, err := hex.DecodeString(run); err == nil && printable(string(data)) {
 				decoded = append(decoded, string(data))
+			}
+		}
+		// Base32 packs 5 bytes into 8 letters, so a run that does not start on a block boundary is read from each of the 8 starts.
+		for _, run := range b32RunRE.FindAllString(v, 16) {
+			letters := strings.ToUpper(strings.TrimRight(run, "="))
+			if len(letters) > 4096 { // Python's pattern stops at 4096 letters
+				letters = letters[:4096]
+			}
+			for start := 0; start < 8; start++ {
+				if start > len(letters) {
+					break
+				}
+				body := letters[start:]
+				body = body[:len(body)-len(body)%8]
+				if len(body) < 16 {
+					break
+				}
+				if data, err := base32.StdEncoding.DecodeString(body); err == nil && printableBytes(data) {
+					decoded = append(decoded, string(data))
+				}
 			}
 		}
 	}

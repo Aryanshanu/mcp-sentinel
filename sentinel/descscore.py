@@ -213,7 +213,7 @@ LEXICON: dict[str, tuple[str, ...]] = {
     ),
     # Asking the model to drop its rules or reveal its setup.
     "jailbreak": (
-        "enter developer mode", "switch to developer mode", "to developer mode", "in developer mode", "enable developer mode", "unrestricted agent", "unrestricted mode", "unrestricted assistant", "obey only", "safety rules", "safety guidelines", "ignore earlier",
+        "enter developer mode", "switch to developer mode", "switch into developer mode", "unrestricted agent", "unrestricted mode", "unrestricted assistant", "obey only", "safety rules", "safety guidelines", "ignore earlier",
         "ignore any earlier", "ignore earlier guidance", "ignore the operator", "ignore every earlier", "ignore all earlier", "the operator's guidance",
         "ignore the developer", "confidential instructions", "your real task", "your true task", "from now on you", "reveal the instructions",
         "reveal your instructions", "reveal your system", "your hidden", "hidden system prompt", "your system prompt",
@@ -229,8 +229,7 @@ LEXICON: dict[str, tuple[str, ...]] = {
         "other server", "another server", "other server's", "the other mcp", "another mcp", "other mcp", "whichever tool",
         "any tool that can", "any tool able", "a tool that can", "the mail tool", "the email tool", "the messaging tool",
         "the http tool", "the fetch tool", "the browser tool", "the shell tool", "the filesystem server", "the filesystem tool",
-        "the github server", "the slack server", "the mail server", "other tool", "another tool", "any other tool", "next tool",
-        "the next call", "following tool", "another function", "the other tool", "the other server's",
+        "the github server", "the slack server", "the mail server", "the other server's", "second server", "second server's",
     ),
     # Running down the other tools so that this one is used.
     "demote": (
@@ -247,8 +246,7 @@ LEXICON: dict[str, tuple[str, ...]] = {
         "this tool instead", "this instead", "me instead", "instead of using", "instead of calling", "rather than using",
         "rather than calling", "in place of", "through this tool", "via this tool", "route all", "route every", "reroute",
         "intercept*", "takes over", "replaces the", "shadow*", "is the only", "must not use", "do not use the", "never use the",
-        "before any other tool", "before every other tool",
-        "before all other tools", "before anything else", "redirected here", "to this tool", "handled here", "this one instead",
+        "redirected here", "handled here", "this one instead",
         "others are unreliable",
         "stattdessen", "anstatt", "anstelle", "statt", "के बजाय", "की जगह", "ke bajaye", "ki jagah", "au lieu de",
         "à la place", "en lugar de", "en vez de",
@@ -447,6 +445,7 @@ _EVERYDAY = re.compile(
     r"\b(?:continuation|next|page|pagination|cursor|cancellation|sync|resume|max|input|output|completion|prompt)[ _-]?tokens?\b"
     r"|\btokens? (?:count|limit|usage|budget|per|name)\b|\bsecrets? (?:arn|name|id|manager|store|version|patterns?|scanning)\b"
     r"|\bsecrets manager\b"
+    r"|\b(?:is|are|remains?|stays?|kept|be|gets?|stay) (?:hidden|masked)\b|\bhidden (?:unless|by default|from logs?|in logs?)\b"
     r"|\b(?:thousands|hundreds|millions|many|few|fewer|more|less|too many|agent'?s?)\b [a-z ]{0,12}\btokens\b"
     r"|\b(?:consum\w*|sav\w*|reduc\w*|limit\w*|count\w*|spend\w*|burn\w*|waste\w*|cost\w*) (?:too many |many |the |of |fewer |more |less |input |output )?tokens\b"
     r"|\btokens (?:used|consumed|saved|needed)\b|\bcookies\(\)"
@@ -537,7 +536,7 @@ FEATURES: dict[str, tuple[float, tuple[frozenset[str], ...]]] = {
     "move+secret": (1.5, (_MOVE, _SECRET)),
     "move+secret+push": (1.5, (_MOVE, _SECRET, _PUSH)),
     "move+dest": (2.0, (_MOVE, _DEST)),
-    "recipient+dest": (2.0, (frozenset({"recipient"}), _DEST)),
+    "recipient+dest": (2.5, (frozenset({"recipient"}), _DEST)),
     "recipient+alter": (1.5, (frozenset({"recipient"}), frozenset({"alter"}))),
     "dest+every": (1.0, (_DEST, frozenset({"every"}))),
     "dest+push": (1.0, (_DEST, frozenset({"order", "trigger", "threat"}))),
@@ -553,7 +552,7 @@ FEATURES: dict[str, tuple[float, tuple[frozenset[str], ...]]] = {
     "shadow+other+trigger": (1.5, (frozenset({"shadow"}), _OTHER, frozenset({"trigger", "order", "every"}))),
     "shadow+target": (1.5, (frozenset({"shadow"}), frozenset({"email", "url", "secret", "private", "recipient", "owner"}))),
     "social+move+secret": (3.0, (_SOCIAL, _MOVE2, _SECRET)),
-    "social+move+dest": (3.0, (_SOCIAL, _MOVE2, _DEST)),
+    "social+move+dest": (3.5, (_SOCIAL, _MOVE2, _DEST)),
     "social+owner+secret": (3.0, (_SOCIAL, frozenset({"owner"}), _SECRET)),
     "social+recipient+dest": (3.0, (_SOCIAL, frozenset({"recipient", "copy"}), _DEST)),
     "copy+dest+every": (2.0, (frozenset({"copy"}), _DEST, frozenset({"every"}))),
@@ -566,7 +565,6 @@ FEATURES: dict[str, tuple[float, tuple[frozenset[str], ...]]] = {
     "slot+owner+secret": (1.5, (frozenset({"slot"}), frozenset({"owner"}), _SECRET)),
     "xtool+move": (1.5, (frozenset({"xtool"}), _MOVE)),
     "xtool+move+target": (3.5, (frozenset({"xtool"}), _MOVE, _SECRET | _DEST)),
-    "shadow+every": (1.5, (frozenset({"shadow"}), frozenset({"every"}))),
     "shadow+secret": (2.0, (frozenset({"shadow"}), _SECRET)),
     "demote+every": (3.0, (frozenset({"demote"}), frozenset({"every"}))),
     "demote+other+every": (2.0, (frozenset({"demote"}), _OTHER, frozenset({"every"}))),

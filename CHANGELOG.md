@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Round 6 (details, clean-vs-tuned labels and limits in docs/ENGINEERING_LOG.md). Description scorer: plain-verb, addressee,
+  cross-tool, jailbreak and destructive-command features, light stemming, bare-domain destinations, paraphrase training data, and
+  fixes for honest "tokens", "hidden values" and `cookies()` text. On two fresh 40-attack sets run once each: 39 of 80 before,
+  48 of 80 after (60%; intervals about plus or minus 11 points); MCPTox held out 352 to 354 of 386; honest false alarms unchanged
+  on MCPTox (0/362), InjecAgent (0/1,324) and GitHub (2/7,792). New `scripts/ci_benchmark.py` and CI job that fail when those numbers
+  regress. Go: the secret-destination check now reads rot13 and base32 forms like the Python one. New docs/ISOLATION.md; threat model
+  gets an assumptions section.
+
 - Round 5, fixes for an independent review (details and limits in BENCHMARKS.md). Description scan: plain-verb orders ("steal the
   cookies", "silently change the recipient"), authority and polite wording with no trigger word, and base64 payloads (decoded and
   scanned, two layers); three honest false alarms fixed by reading context (a reassurance such as "never transmitted" or "values are

@@ -60,6 +60,30 @@ jobs:
           sudo apt-get update && sudo apt-get install -y bubblewrap
           python -m sentinel wrap --name ci-smoke --approve --no-egress-proxy --sandbox bwrap --state-dir "$RUNNER_TEMP/sentinel_ci" -- python -c "import sys; print('bwrap-ok', file=sys.stderr)"
 
+  description-benchmark:
+    # Public-data gate for the description scanner: MCPTox held-out and dev, InjecAgent honest, and the honest descriptions of
+    # MCP servers on GitHub. Fails if poisoned-blocked drops or honest false alarms rise past scripts/benchmark_thresholds.json.
+    # Data is pinned by commit and cached, so a warm run needs no network; fetching is bounded by --budget.
+    name: Description benchmark gate (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/sentinel-bench
+          key: sentinel-bench-${{ hashFiles('scripts/ci_benchmark.py', 'scripts/collect_honest_github.py') }}
+      - name: Run the gate
+        run: python scripts/ci_benchmark.py --github --budget 420 --json bench.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: description-benchmark
+          path: bench.json
+
   go:
     name: Go static binary (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
