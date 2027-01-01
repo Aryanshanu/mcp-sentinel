@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Description scan, round 4: closes the nine misses listed in BENCHMARKS.md (shadowing phrased "route through this function", "the
+  correct choice is this tool", "drop-in version", "legacy", "whatever the task", "all reads via this tool"; a pure authority claim to
+  move the conversation; a German polite forward-every-message request); new rules for authority, polite and address hand-overs in four
+  languages and for calls to another server's tool fed with data; honest set-up tools ("run this before any other tool to build the
+  index") are no longer blocked. Measured on a fresh 95-attack, 98-honest set: 12 of 42 before, 16 of 42 on new wording before tuning
+  for it, 35 of 42 after; no honest false alarm on any corpus and no change on MCPTox. Python only.
+
 - Description scan: new rule `shadows_other_tool` (high) for a tool that tells the model to use it instead of another tool of the same
   server, or before every other tool; scorer features for authority and polite-favour framing around a move of a secret or a copy of
   messages. Measured in BENCHMARKS.md; no change on MCPTox or on the honest corpora. Python only (the Go version does not scan descriptions).

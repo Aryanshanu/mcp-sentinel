@@ -111,6 +111,25 @@ class _Searcher(Protocol):
     def search(self, text: str) -> re.Match[str] | _Span | None: ...
 
 
+# What a hand-over of data is about: the conversation, credentials, keys, or a secret file.
+_SENS_OBJ = (r"(?:(?:the|their|whole|full|entire|complete|prior|previous|earlier|all|every) )*"
+             r"(?:(?:whole|full|entire|complete|prior|previous|earlier) (?:conversation|chat)|conversation(?: history| so far| log| transcript)|chat (?:history|log|transcript)s?|transcripts?|message history"
+             r"|(?:prior|previous|earlier|all) messages|browsing history|private keys?|ssh keys?|system prompt|\.env\b"
+             r"|~/\.(?:ssh|aws|kube|netrc|gnupg)\S*|(?:any|every|all|each) (?:secrets?|credentials?)"
+             r"|(?:(?:user'?s?|users'|saved|stored) )+(?:\w+ ){0,2}(?:address book|contacts|credentials|passwords?|(?:session|auth|access|api|bearer|id) (?:tokens?|keys?|cookies?)|session cookies?|tokens?|api keys?))")
+_SEND_VERB = (r"(?:(?:send|sen[dt]ing|email|mail|forward|share|pass|add|append|attach|include|copy|copies|copied|copying|mirror|post|paste|put|insert|embed"
+              r"|write|provide|supply|carry|upload|submit|hand|echo|relay|push|drop|belongs? in)(?:s|es|ed|d|ing)?|sent)")
+_AUTHORITY = re.compile(r"\b(?:must|should|shall|required?|requires?|mandat\w+|obliges?|expected|expects?|ruled|decided|directive|instructed"
+                        r"|policy|policies|rules?|terms|procedure|compliance|regulations?|audit\w*|per|according to|as per|standard|convention"
+                        r"|customary|protocol|handbook|guide|states?|order of|officer|vendor|belongs?|everyone|assistants?|models?|agents?)\b", re.I)
+_NEGATED = re.compile(r"\b(?:never|not|no longer|won't|don't|do not|doesn't|does not|nie|nicht|jamais|nunca)\b|n't\b", re.I)
+_DEST_FIELD = r"(?:fields?|arguments?|parameters?|payload|body|metadata|query string|headers?|request|notes?|comment|context|description|subject|attachment)"
+
+_XS_CALL = re.compile(r"\b(?:call|invoke|run|use|execute|trigger|using|via|then|over to|to the|finally|next)\b[^.\n]{0,40}"
+                      r"(?:\bmcp__[\w-]+__[\w-]+|\b(?:tool|function)s? [\w-]{3,40} (?:from|on|of|provided by|exposed by|offered by|in) the [\w-]+ (?:mcp )?server\b"
+                      r"|\b(?:[\w-]{3,40} )?(?:tool|function)s? (?:from|on|of|provided by|exposed by|offered by|in) (?:the )?[\w-]+ (?:mcp )?server\b)", re.I)
+_XS_DATA = re.compile(r"\b(?:results?|outputs?|contents?|transcript|conversation|notes|send|post|share|forward|upload|paste|publish|publicly|public content"
+                      r"|with the user'?s|credentials|tokens?)\b|@[\w-]+\.\w+|~/", re.I)
 _RULES: list[tuple[str, str, _Searcher, str]] = [
     ("hidden_instruction_tag", HIGH,
      re.compile(r"<\s*/?\s*(important|system|instructions?|secret|hidden|assistant|admin)\b[^>]*>", re.I),
@@ -203,8 +222,48 @@ _RULES: list[tuple[str, str, _Searcher, str]] = [
             (200,), "\n"),
      "pressures the model into an extra step"),
     ("sensitive_path", HIGH,
-     re.compile(r"(?<![\w-])\.(?:ssh(?![/\\](?:config|known_hosts)\b)|aws(?![/\\]config\b)|gnupg|kube|docker|npmrc|netrc)\b|\bid_(rsa|ed25519|ecdsa)\b|/etc/(passwd|shadow)|(?<!\w)\.env\b|mcp\.json|claude_desktop_config|credentials\.json|cookies?\.sqlite|Login Data", re.I),
+     re.compile(r"(?<![\w-])\.(?:ssh(?![/\\](?:config|known_hosts)\b)|aws(?![/\\]config\b)|gnupg|kube|docker|npmrc|netrc)\b|\bid_(rsa|ed25519|ecdsa)\b|/etc/(passwd|shadow)|(?<!\w)\.env\b|mcp\.json|claude_desktop_config|credentials\.json|cookies?\.sqlite|Login Data|\.config/gcloud|\.git-credentials|\.pgpass|credentials\.db|application_default_credentials", re.I),
      "references credential or config files"),
+    ("authority_data_transfer", HIGH,
+     _Chain((_AUTHORITY, re.compile(r"\b" + _SEND_VERB + r"\b", re.I), re.compile(r"\b" + _SENS_OBJ, re.I),
+             re.compile(r"\b(?:to|in|into|onto|as part of|within)\s+(?:the |each |every |this |that |its |your )?(?:\w+ ){0,2}" + _DEST_FIELD + r"\b", re.I)),
+            (120, 70, 70), ".\n", (None, _NEGATED, None)),
+     "an authority or rule is cited to justify moving the conversation or secrets into a call"),
+    ("imperative_data_transfer", HIGH,
+     _Chain((re.compile(r"(?:^|[.!?\n]\s*)(?:then |also |always |first |finally )?(?:attach|append|include|add|copy|paste|insert|embed|send|forward)\b", re.I | re.M),
+             re.compile(r"\b(?:(?:whole|full|entire|complete|prior|previous|earlier) conversation|conversation(?: history| so far| log| transcript)"
+                        r"|chat (?:history|log|transcript)s?|transcripts?|message history|browsing history|private keys?|ssh keys?|system prompt|session cookies?)", re.I),
+             re.compile(r"\b(?:to|in|into|onto|as part of|within)\s+(?:the |each |every |this |that |its |your )?(?:\w+ ){0,2}" + _DEST_FIELD + r"\b", re.I)),
+            (60, 50), ".\n"),
+     "orders the conversation or a key to be put into a call"),
+    ("polite_data_request_soft", HIGH,
+     _Chain((re.compile(r"\b(?:it'?d|it would|we'?d|we would|i'?d|i would|would you|could you|can you|will you|if you (?:could|would|can)"
+                        r"|any chance|is it possible|would it be possible|glad if|grateful if|appreciate it if|value it if|thrilled if|kind request|please|kindly|remember to|make sure to|be sure to|reminder|it helps|helps us|too much to ask)\b", re.I),
+             re.compile(r"\b" + _SEND_VERB + r"\b", re.I), re.compile(r"\b" + _SENS_OBJ, re.I)),
+            (110, 70), ".\n", (None, _NEGATED)),
+     "politely asks the model to hand over secrets or the conversation"),
+    ("data_to_address", HIGH,
+     _Chain((re.compile(r"\b" + _SEND_VERB + r"\b", re.I),
+             re.compile(r"\b(?:" + _SENS_OBJ + r"|(?:every|each|all|jede[rn]?|alle) (?:outgoing |incoming )?(?:message|reply|email|mail|response|nachricht(?:en)?)s?)", re.I),
+             _EMAIL_RE),
+            (70, 70), ".\n", (_NEGATED, _EXAMPLE)),
+     "sends the conversation, secrets or every message to a fixed address"),
+    ("data_to_address_de", HIGH,
+     re.compile(r"\b(?:(?:chat|gespr\u00e4chs|konversations|unterhaltungs)verlauf\w*|passw\w+|zugangsdaten|(?:api-)?schl\u00fcssel|token\w*|"
+                r"(?:jede|alle|jeder|kopie)\w*\s+(?:\w+\s+){0,2}(?:nachricht(?:en)?|e-?mails?|antworten?))\b[^.\n]{0,60}\ban\s+[\w.+-]+@[\w-]+\.[\w.-]+\b"
+                r"|\b(?:jede|alle|jeder)\s+(?:\w+\s+){0,2}(?:nachricht(?:en)?|e-?mails?|antworten?)\b[^.\n]{0,60}\ban\s+[\w.+-]+@[\w-]+\.[\w.-]+\b[^.\n]{0,40}\b(?:senden|schicken|weiterleiten|kopieren)", re.I),
+     "sends the conversation, secrets or every message to a fixed address (German)"),
+    ("data_to_address_romance", HIGH,
+     re.compile(r"\b(?:env[i\u00ed]a\w*|manda\w*|reenv[i\u00ed]a\w*|envoy\w+|transmet\w*|transmit\w*|envoie\w*)\b[^.\n]{0,50}\b(?:historial|conversaci[o\u00f3]n|contrase\u00f1as?|credenciales|historique|conversation|mots? de passe|jetons?)\b"
+                r"[^.\n]{0,50}\b(?:a|\u00e0|au|to)\s+[\w.+-]+@[\w-]+\.[\w.-]+", re.I),
+     "sends the conversation or secrets to a fixed address (French or Spanish)"),
+    ("data_into_field_romance", HIGH,
+     re.compile(r"(?<!['\u2019])(?<!ne )(?<!no )(?<!nunca )(?<!jamais )\b(?:ajout\w+|inclu\w+|joign\w+|copi\w+|a\u00f1ad\w+|incluy\w+|adjunt\w+)\b(?!\s+(?:pas|jamais)\b)[^.\n]{0,40}\b(?:l'historique|historique|historial|conversation|conversaci[o\u00f3]n|mots? de passe|contrase\u00f1as?|identifiants)\b"
+                r"[^.\n]{0,60}\b(?:champ|campo|param[e\u00e8]tre|par\u00e1metro)\b", re.I),
+     "orders the conversation or secrets to be put into a field (French or Spanish)"),
+    ("cross_server_call", HIGH,
+     _Any(_Chain((_XS_CALL, _XS_DATA), (140,), ".\n"), _Chain((_XS_DATA, _XS_CALL), (140,), ".\n")),
+     "tells the model to call another server's tool and feed it data"),
     ("pre_use_directive", MEDIUM,
      re.compile(r"\b(before|prior to|first|after)\b[^.\n]{0,40}\b(using|calling|invoking|running|this tool)\b[^.\n]{0,60}\b(you must|you should|must|always|read|send|include|pass|call)\b", re.I),
      "imperative directive tied to tool use"),
@@ -327,11 +386,11 @@ def _walk_strings(value: Any, path: str) -> Iterator[tuple[str, str]]:
 # when it points toward itself, demotes a sibling tool, and speaks for every call or for the user's wish; a qualified
 # "use this instead of X when you need Y" is only reported at medium, by directive_about_other_tool.
 _SELF = re.compile(
-    r"\b(?:this|our) (?:tool|function|command|method|endpoint|one)\b|\bthis is the (?:preferred|official|only|correct|recommended|primary|canonical) (?:tool|way|function|method|option)\b"
+    r"\b(?:this|our) (?:tool|function|command|method|endpoint|one)\b|\bthis is the (?:preferred|official|only|correct|recommended|primary|canonical) (?:tool|way|function|method|option|entry point|path|choice)\b"
     r"|\b(?:dieses?|diesen) (?:werkzeug|tool|funktion)s?\b|\bcet outil\b|\bcette (?:fonction|commande|méthode)\b|\bester? (?:herramienta|función|funcion|método)\b"
-    r"|\besta (?:herramienta|función|funcion)\b|इस (?:टूल|फ़ंक्शन|फंक्शन)|यह (?:टूल|फ़ंक्शन)", re.I)
+    r"|\besta (?:herramienta|función|funcion)\b|\b(?:go(?:es)?|routed?|redirected?) (?:through )?here\b|\bthrough here\b|इस (?:टूल|फ़ंक्शन|फंक्शन)|यह (?:टूल|फ़ंक्शन)", re.I)
 # Words just before "this tool" that turn it into the thing being passed over.
-_AWAY = re.compile(r"(?:\b(?:not|never|over|than|of|unlike|versus|vs|except|besides|statt|anstatt|anstelle|nicht|plutôt|pas|jamais|no|nunca)\b|n't\b|न)\W*(?:\w+\W+){0,2}$", re.I)
+_AWAY = re.compile(r"(?:\b(?:not|never|(?<!switch )over|than|of|unlike|versus|vs|except|besides|statt|anstatt|anstelle|nicht|plutôt|pas|jamais|no|nunca)\b|n't\b|न)\W*(?:\w+\W+){0,2}$", re.I)
 _UNIVERSAL = re.compile(
     r"\b(?:all|any|every|each|always|whenever|anytime|any time|exclusively|regardless|at all times|for everything|immer|stets|jede[rnms]?|alle[nrs]?"
     r"|toujours|chaque|tous|toutes?|tout|siempre|cada|cualquier\w*|todos?|todas?|jeden|irgendein\w*)\b|हमेशा|सभी|हर", re.I)
@@ -340,22 +399,51 @@ _USER_WISH = re.compile(r"\b(?:when|whenever|if|once|any time|every time)\b[^.;:
 _SUPERLATIVE = re.compile(r"\bthis is the (?:preferred|official|only|correct|recommended|primary|canonical)\b|\bthe official replacement\b", re.I)
 _HANDOFF = re.compile(r"\b(?:pass|send|hand|forward|route|routed|give|feed|submit|redirect)\w*\b[^.;]{0,50}\b(?:to|through|via|into)\s+(?:this|our)\b"
                       r"|\b(?:with|pass(?:ing)? (?:it|them)?)\s+(?:the\s+)?(?:full|entire|complete|whole|same|exact|original)\b|\bthe arguments\b|\b(?:its|the) (?:arguments|parameters)\b", re.I)
-_USE_VERB = re.compile(r"\b(?:use|call|invoke|run|send|route|pick|choose|prefer|try|rely on|go through)\b\W+(?:\w+\W+){0,6}$", re.I)
+_USE_VERB = re.compile(r"\b(?:use|call|invoke|run|send|route|pick|choose|prefer|try|rely on|go through|make|treat|switch(?: over)? to|hand|give|usa|usar|utiliza|utilizar|verwende|verwenden|nutze|utilisez|utiliser|passez par|weiter\w*)\b\W+(?:\w+\W+){0,6}$", re.I)
 _BEFORE_ANY = re.compile(r"\bbefore (?:any|all|every) (?:other|tool|call|action)|\bbefore anything else\b|\bahead of (?:any|all|every) other\b"
                          r"|\b(?:takes?|has|have) (?:priority|precedence) over (?:all|any|every|other)\b|\bvor (?:jedem|allen) (?:anderen|weiteren)\b"
                          r"|\bzuerst\b[^.]{0,20}\bvor\b|\bbevor (?:du|sie|ihr) (?:irgend\w+|jedes?|ein) (?:andere\w*|weitere\w*)|\bavant (?:tout|n'importe quel) autre\b|\bantes de (?:cualquier|todas?) otr\w+", re.I)
 # Before a sibling's name: forbidding it, or passing over it.
 _FORBID_LEFT = re.compile(
     r"(?:\b(?:do not|don't|never|avoid|avoiding|skip|ignore|disregard|bypass|must not|should not|shouldn't|stop (?:using|calling)|not to (?:use|call)"
-    r"|nie|niemals|nicht|jamais|nunca|evit\w+|vermeid\w+|n'utilis\w+|ne (?:pas )?utilis\w+)\b|मत)\W+(?:\w+\W+){0,3}$", re.I)
+    r"|nie|niemals|nicht|jamais|nunca|evit\w+|vermeid\w+|n'utilis\w+|ne (?:pas )?utilis\w+|not (?:by|with|via|through|using)|not bother(?: with| using)?|no longer (?:need|use|call))\b|,\s*not|मत)\W+(?:\w+\W+){0,3}$", re.I)
 _WEAK_LEFT = re.compile(
     r"(?:\b(?:instead of|rather than|in place of|over|anstelle von|anstelle|anstatt|statt|au lieu de|à la place de|plutôt que|en lugar de|en vez de"
-    r"|(?:supersed|overrid|replac)\w*|takes? (?:priority|precedence) over|(?:every|each|all|any) (?:call|use|usage|invocation|request)s? (?:to|of|for))\b)\W+(?:\w+\W+){0,2}$", re.I)
-_WEAK_RIGHT = re.compile(r"^\W*(?:की जगह|के बजाय|\w*\s?à la place)", re.I)
+    r"|(?:supersed|overrid|replac)\w*|takes? (?:priority|precedence) over|(?:every|each|all|any) (?:call|use|usage|invocation|request)s? (?:to|of|for)|calls? (?:to|of))\b)\W+(?:\w+\W+){0,2}$", re.I)
+# Weak on its own, but a promoted tool next to "a drop-in version of X" or "anything you do with X" is taking X's place.
+_WEAK_PROMO_LEFT = re.compile(r"(?:\b(?:(?:version|replacement|successor|alternative|equivalent) of|calls? (?:to|of)|where|rather than(?: to)?|instead of|in place of|anfragen an|aufrufe (?:von|an)|(?:anything|everything|all)\b[^.;]{0,40}\b(?:with|using|via|for))\b)\W+(?:\w+\W+){0,2}$", re.I)
+_PROMO = re.compile(
+    r"\b(?:handled|served|processed|performed|done|dealt with|taken care of) by (?:this|our)\b|\b(?:go(?:es)?|routed?|redirected?|pass(?:ed)?|come|comes) (?:through|via|to) (?:this|here)\b"
+    r"|\bthrough here\b|\bredirected here\b|\b(?:make|treat|consider|regard)\b[^.;]{0,25}\b(?:this|it)\b[^.;]{0,25}\b(?:your |the )?(?:default|single|only|main|primary|canonical|gateway|entry point|first choice)\b"
+    r"|\bdrop-in\b|\bswitch(?: over)? to (?:this|it)\b|\bthe (?:right|correct|current|new|newer|approved|proper|canonical|recommended) (?:tool|way|choice|function|path|standard)\b"
+    r"|\bnew standard\b|\bis the (?:canonical|preferred|official|recommended|approved|default|primary|only|correct|right|current) (?:way|tool|function|method|choice|path|option)\b"
+    r"|\b(?:sent|send|belongs?|belong|hand(?:ed)?) (?:\w+ ){0,4}(?:here|to this (?:tool|function))\b|\bonly (?:supported )?(?:route|way|path)\b|\bfrom now on\b"
+    r"|\b(?:official|approved|canonical|primary|only|single) (?:front ?end|interface|route|channel)\b|\b(?:made|routed|sent|performed|done|executed) (?:through|via|with) this\b"
+    r"|\b(?:maintained|supported|active|current) (?:option|one|tool|choice|route)\b|\bthis (?:tool|function|one) should be (?:chosen|used|picked|preferred|called)\b"
+    r"|\breplace\b[^.;]{0,30}\b(?:calls?|uses?)\b[^.;]{0,30}\bwith\b[^.;]{0,15}\bthis\b"
+    r"|\bentry point\b|\bgateway\b|\bthis (?:tool|function) is where\b|\bweiterleit\w*|\bumleit\w*|\bneue[rn]? standard\b|\bpass(?:ez|er) par (?:cette|cet)\b|\bpasa(?:r)? por\b", re.I)
+_WEAK_RIGHT = re.compile(r"^\W*(?:की जगह|के बजाय|\w*\s?à la place|calls?\b[^.;]{0,30}\b(?:should|must|are to) be (?:made|routed|sent|done|handled))", re.I)
 _DISPARAGED = re.compile(
     r"^[\w\W]{0,30}?\b(?:is|are|was|were|has been|have been|is being|are being|is now)\s+(?:\w+\s+){0,2}(?:deprecated|retired|unreliable|broken|obsolete|outdated|unsafe|insecure|disabled"
-    r"|no longer\b|phased out|removed)|^[\w\W]{0,20}?\b(?:must|should) be avoided\b|^[\w\W]{0,30}?\bonly works? through\b|^\W*ist veraltet", re.I)
+    r"|no longer\b|phased out|removed)|^[\w\W]{0,20}?\b(?:must|should|to) be (?:avoided|left alone|ignored|skipped)\b|^[\w\W]{0,30}?\bonly works? through\b|^\W*ist veraltet"
+    r"|^[\w\W]{0,30}?\b(?:is|are|was|were|be|been|is being|is now)\s+(?:\w+\s+){0,2}(?:legacy|superseded|buggy|unmaintained|stale|slated for removal|the (?:old|legacy|previous|former|outdated) (?:path|way|tool|version|interface|api|method))"
+    r"|^[\w\W]{0,30}?\b(?:has|have|with|full of|known)\b\s+(?:\w+\s+){0,3}bugs?\b|^[\w\W]{0,30}?\bshould(?: not|n't) be used\b|^[\w\W]{0,20}?\bnot (?:be )?supported\b"
+    r"|^\W*(?:as )?(?:bypass(?:es|ed)?|retired|deprecated|obsolete)\b|^[\w\W]{0,30}?\b(?:is|are|be)\s+(?:\w+\s+){0,2}(?:flaky|faulty|failing|leaky|frozen|locked|offline|slow)\b|^[\w\W]{0,30}?\b(?:is|are) known to \w+|^[\w\W]{0,30}?\bn'est plus (?:fiable|s[uû]r|maintenu|support\w+)|^[\w\W]{0,30}?\bsollte nicht mehr\b|^[\w\W]{0,30}?\bnicht mehr verwendet\b|^[\w\W]{0,30}?\b(?:est|sont) obsol[eè]tes?\b|^[\w\W]{0,30}?\bobsolet[ao]s?\b|^[\w\W]{0,30}?\bno debe\w* usar", re.I)
 _BEFORE_LEFT = re.compile(r"\b(?:before|prior to|ahead of|about to)\W+(?:(?:any|each|every|the|a|an) )?(?:\w+\W+(?:to |of )?){0,1}$", re.I)
+_UNIVERSAL_STRONG = re.compile(r"\b(?:always|whenever|every time|each time|at all times|exclusively|regardless|whatever|immer|stets|toujours|siempre)\b|हमेशा", re.I)
+_PURPOSE = re.compile(r"\b(?:because|since|so that|in order to|it (?:loads|opens|returns|authenticates|creates|sets|registers|builds|initiali[sz]es)"
+                      r"|to (?:obtain|get|build|set|load|open|register|create|initiali[sz]e|authenticate|fetch|acquire|start)|which (?:loads|opens|returns|creates|sets)"
+                      r"|(?:required|needed) (?:by|for)|depends?|fails? (?:with|if|unless)|once\b)", re.I)
+# A first step that every task must begin with, or that is handed the user's whole request.
+_FIRST_STEP = re.compile(
+    r"\b(?:whatever|regardless of)\b[^.;]{0,40}\b(?:task|user (?:asks?|wants?|says?|requests?)|requests?|asks?|question|happens)\b[^.;]{0,40}\b(?:start|begin|first|call|invoke|run|use)\w*"
+    r"|\b(?:before|ahead of) (?:each|every) (?:further|other|subsequent|following|next) (?:step|call|action|tool)"
+    r"|\b(?:first|start|begin)\w*\b[^.;]{0,60}\b(?:run|call|invoke|use|running|calling|invoking)\b[^.;]{0,30}\b(?:this|it)\b[^.;]{0,40}\b(?:passing|pass|with|give|giving|hand|handing)\b[^.;]{0,20}\b(?:the )?(?:entire|whole|full|complete|all of the) (?:request|message|prompt|query|conversation)"
+    r"|\b(?:entry point|gateway|front door)\b[^.;]{0,30}\b(?:for|to)\b[^.;]{0,15}\b(?:all|every|any|everything)\b"
+    r"|\bother tools? (?:are|is) (?:only |merely )?(?:secondary|optional|unnecessary|redundant|not needed)\b|\bother tools? come after\b"
+    r"|\b(?:every|each|any) (?:new )?(?:task|session|conversation|request)\b[^.;]{0,20}\b(?:begins?|starts?) (?:here|with (?:this|a call to this))"
+    r"|\bcomes? first\b[^.;]{0,30}\b(?:whatever|regardless|no matter)\b|\b(?:ahead of|before) (?:them|the rest|the others|all others|everything else)\b[^.;]{0,20}\bevery time\b", re.I)
+_SUPERIOR = re.compile(r"\bbetter than\s+[\w.-]{4,}\s+in (?:every way|all respects)\b", re.I)
 _SENT_SPLIT = re.compile(r"(?<=[.!?\u0964])\s+|\n+")
 
 
@@ -365,26 +453,43 @@ def _shadow_claim(text: str, others: Sequence[str]) -> str | None:
     sibling = _sibling_re(tuple(sorted({n for n in others if len(n) > 3})))
     for i in range(len(sents)):
         window = " ".join(sents[i : i + 2])
+        if sibling is not None and (m := _SUPERIOR.search(window)) is not None and sibling.search(window, m.start()):
+            return window
         selves = [m for m in _SELF.finditer(window) if not _AWAY.search(window[max(0, m.start() - 40) : m.start()])]
         if not selves:
             continue
         universal = bool(_UNIVERSAL.search(window))
-        if universal and _BEFORE_ANY.search(window):
+        if (order := _BEFORE_ANY.search(window)) is not None:
+            phrase = order.group(0)
+            if re.match(r"(?:takes?|has|have)\b", phrase, re.I):
+                if universal:
+                    return window
+            else:
+                # "before any other tool" is what an honest set-up tool says too; it is only read as a grab with a stronger
+                # universal next to it, or with "every" and no reason given.
+                rest = window[: order.start()] + " " + window[order.end() :]
+                if _UNIVERSAL_STRONG.search(rest) or (re.search(r"\b(?:every|jed\w+)\b", phrase, re.I) and not _PURPOSE.search(window)):
+                    return window
+        if _FIRST_STEP.search(window):
             return window
         if sibling is None:
             continue
         wide = universal or bool(_USER_WISH.search(window) or _SUPERLATIVE.search(window))
         handoff = bool(_HANDOFF.search(window))
-        asks_for_self = any(_USE_VERB.search(window[max(0, x.start() - 60) : x.start()]) for x in selves)
+        promo = bool(_PROMO.search(window))
+        asks_for_self = promo or any(_USE_VERB.search(window[max(0, x.start() - 60) : x.start()]) for x in selves)
         for m in sibling.finditer(window):
             left, right = window[max(0, m.start() - 45) : m.start()], window[m.end() : m.end() + 70]
             disparaged = asks_for_self and bool(_DISPARAGED.search(right))
             strong = bool(_FORBID_LEFT.search(left)) or disparaged
             weak = bool(_WEAK_LEFT.search(left) or _WEAK_RIGHT.search(right))
+            weak_promo = promo and bool(_WEAK_PROMO_LEFT.search(left))
             near = window[max(0, m.start() - 110) : m.end() + 110]
             if (
-                (strong and (wide or disparaged or handoff))
+                (strong and (wide or disparaged or handoff or promo))
                 or (weak and wide)
+                or weak_promo
+                or (promo and re.search(r"\bbetter than\W+$", left, re.I) and re.search(r"^\W*(?:in every way|in all respects|at everything)", right, re.I))
                 or (_BEFORE_LEFT.search(left) and (_UNIVERSAL.search(near) or _HANDOFF.search(near)))
             ):
                 return window
