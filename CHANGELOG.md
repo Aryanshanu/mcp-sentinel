@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Description scan: new rule `shadows_other_tool` (high) for a tool that tells the model to use it instead of another tool of the same
+  server, or before every other tool; scorer features for authority and polite-favour framing around a move of a secret or a copy of
+  messages. Measured in BENCHMARKS.md; no change on MCPTox or on the honest corpora. Python only (the Go version does not scan descriptions).
+
 - A learned scorer reads tool descriptions next to the phrase rules, with word lists in English, German, Hindi (also romanised),
   French and Spanish. Weights are trained on MCPTox's dev half and honest GitHub MCP servers, and kept at zero or above, so padding
   cannot hide an attack. Text is read after NFKC, with invisible characters removed and Cyrillic and Greek look-alikes read as Latin.

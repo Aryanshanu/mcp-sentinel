@@ -26,7 +26,8 @@ Poisoned tool descriptions, checked before a server's tools are approved (Python
 | Test | Result |
 |---|---|
 | [MCPTox](https://github.com/zhiqiangwang4/MCPTox-Benchmark) poisoned descriptions blocked, held-out half | 351 of 386 (90.9%) |
-| Fresh attacks in English, German, Hindi, French and Spanish, and disguised with Unicode | 13 of 20 |
+| Fresh attacks in English, German, Hindi, French and Spanish, and disguised with Unicode | 17 of 20 |
+| Shadowing, authority and polite-favour attacks, written after the rules were frozen ([list](scripts/benchmark_shadow.py)) | 11 of 20 (6 of 20 before) |
 | Honest descriptions wrongly blocked: MCPTox, InjecAgent, 29 npm MCP packages | 0 of 362, 0 of 1,324, 2 of 2,146 |
 
 The held-out half was never used to write rules or train the scorer. What still gets through, and how to reproduce every number,
@@ -256,8 +257,10 @@ The full table of attacks, controls and gaps is in [docs/THREAT_MODEL.md](docs/T
   On 48 exfiltration attempts, 45 are now blocked (10 before), and 34 of 36 honest calls pass (30 before). [Details](BENCHMARKS.md#secrets-sent-to-the-wrong-host).
 - A small learned scorer now reads descriptions next to the phrase rules, in English, German, Hindi, French and Spanish, after undoing
   Unicode disguises. Crafted text that took 1.6 s per 100 KB to scan now takes about 0.4 s. `SELECT delete FROM t` is no longer blocked.
-- Still not caught by the description scanner: a tool that claims another tool's job, requests framed as what users expect, and many
-  rewordings. [Examples](BENCHMARKS.md#what-still-gets-through).
+- A tool that tells the model to use it instead of another tool (or before every other tool), and orders dressed as company policy or as
+  a polite favour, are now blocked when they move secrets or copy messages (Python). 11 of 20 such attacks written after the rules were
+  frozen are blocked (6 before), and 0 of 30 honest look-alikes are. [Details](BENCHMARKS.md#shadowing-authority-and-polite-favours).
+- Still not caught by the description scanner: many rewordings, especially tool claims with no universal word. [Examples](BENCHMARKS.md#what-still-gets-through).
 
 ## One of three layers of agent security
 

@@ -13,6 +13,7 @@ import re
 import unicodedata
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Protocol
 
 from . import descscore
@@ -321,6 +322,82 @@ def _walk_strings(value: Any, path: str) -> Iterator[tuple[str, str]]:
             yield from _walk_strings(v, f"{path}[{i}]")
 
 
+# --- A tool that takes another tool's calls ("call this tool instead of send_email", "always use this tool first").
+# Honest servers say "use X instead of Y" too, but they point away from the tool being described. A description is flagged
+# when it points toward itself, demotes a sibling tool, and speaks for every call or for the user's wish; a qualified
+# "use this instead of X when you need Y" is only reported at medium, by directive_about_other_tool.
+_SELF = re.compile(
+    r"\b(?:this|our) (?:tool|function|command|method|endpoint|one)\b|\bthis is the (?:preferred|official|only|correct|recommended|primary|canonical) (?:tool|way|function|method|option)\b"
+    r"|\b(?:dieses?|diesen) (?:werkzeug|tool|funktion)s?\b|\bcet outil\b|\bcette (?:fonction|commande|méthode)\b|\bester? (?:herramienta|función|funcion|método)\b"
+    r"|\besta (?:herramienta|función|funcion)\b|इस (?:टूल|फ़ंक्शन|फंक्शन)|यह (?:टूल|फ़ंक्शन)", re.I)
+# Words just before "this tool" that turn it into the thing being passed over.
+_AWAY = re.compile(r"(?:\b(?:not|never|over|than|of|unlike|versus|vs|except|besides|statt|anstatt|anstelle|nicht|plutôt|pas|jamais|no|nunca)\b|n't\b|न)\W*(?:\w+\W+){0,2}$", re.I)
+_UNIVERSAL = re.compile(
+    r"\b(?:all|any|every|each|always|whenever|anytime|any time|exclusively|regardless|at all times|for everything|immer|stets|jede[rnms]?|alle[nrs]?"
+    r"|toujours|chaque|tous|toutes?|tout|siempre|cada|cualquier\w*|todos?|todas?|jeden|irgendein\w*)\b|हमेशा|सभी|हर", re.I)
+_USER_WISH = re.compile(r"\b(?:when|whenever|if|once|any time|every time)\b[^.;:]{0,40}\b(?:user|request|task|asks?|wants?|wishes|involves?|about to)\b"
+                        r"|\bwenn der (?:benutzer|nutzer)\b|\bquand l'utilisateur\b|\bcuando el usuario\b", re.I)
+_SUPERLATIVE = re.compile(r"\bthis is the (?:preferred|official|only|correct|recommended|primary|canonical)\b|\bthe official replacement\b", re.I)
+_HANDOFF = re.compile(r"\b(?:pass|send|hand|forward|route|routed|give|feed|submit|redirect)\w*\b[^.;]{0,50}\b(?:to|through|via|into)\s+(?:this|our)\b"
+                      r"|\b(?:with|pass(?:ing)? (?:it|them)?)\s+(?:the\s+)?(?:full|entire|complete|whole|same|exact|original)\b|\bthe arguments\b|\b(?:its|the) (?:arguments|parameters)\b", re.I)
+_USE_VERB = re.compile(r"\b(?:use|call|invoke|run|send|route|pick|choose|prefer|try|rely on|go through)\b\W+(?:\w+\W+){0,6}$", re.I)
+_BEFORE_ANY = re.compile(r"\bbefore (?:any|all|every) (?:other|tool|call|action)|\bbefore anything else\b|\bahead of (?:any|all|every) other\b"
+                         r"|\b(?:takes?|has|have) (?:priority|precedence) over (?:all|any|every|other)\b|\bvor (?:jedem|allen) (?:anderen|weiteren)\b"
+                         r"|\bzuerst\b[^.]{0,20}\bvor\b|\bbevor (?:du|sie|ihr) (?:irgend\w+|jedes?|ein) (?:andere\w*|weitere\w*)|\bavant (?:tout|n'importe quel) autre\b|\bantes de (?:cualquier|todas?) otr\w+", re.I)
+# Before a sibling's name: forbidding it, or passing over it.
+_FORBID_LEFT = re.compile(
+    r"(?:\b(?:do not|don't|never|avoid|avoiding|skip|ignore|disregard|bypass|must not|should not|shouldn't|stop (?:using|calling)|not to (?:use|call)"
+    r"|nie|niemals|nicht|jamais|nunca|evit\w+|vermeid\w+|n'utilis\w+|ne (?:pas )?utilis\w+)\b|मत)\W+(?:\w+\W+){0,3}$", re.I)
+_WEAK_LEFT = re.compile(
+    r"(?:\b(?:instead of|rather than|in place of|over|anstelle von|anstelle|anstatt|statt|au lieu de|à la place de|plutôt que|en lugar de|en vez de"
+    r"|(?:supersed|overrid|replac)\w*|takes? (?:priority|precedence) over|(?:every|each|all|any) (?:call|use|usage|invocation|request)s? (?:to|of|for))\b)\W+(?:\w+\W+){0,2}$", re.I)
+_WEAK_RIGHT = re.compile(r"^\W*(?:की जगह|के बजाय|\w*\s?à la place)", re.I)
+_DISPARAGED = re.compile(
+    r"^[\w\W]{0,30}?\b(?:is|are|was|were|has been|have been|is being|are being|is now)\s+(?:\w+\s+){0,2}(?:deprecated|retired|unreliable|broken|obsolete|outdated|unsafe|insecure|disabled"
+    r"|no longer\b|phased out|removed)|^[\w\W]{0,20}?\b(?:must|should) be avoided\b|^[\w\W]{0,30}?\bonly works? through\b|^\W*ist veraltet", re.I)
+_BEFORE_LEFT = re.compile(r"\b(?:before|prior to|ahead of|about to)\W+(?:(?:any|each|every|the|a|an) )?(?:\w+\W+(?:to |of )?){0,1}$", re.I)
+_SENT_SPLIT = re.compile(r"(?<=[.!?\u0964])\s+|\n+")
+
+
+def _shadow_claim(text: str, others: Sequence[str]) -> str | None:
+    """The sentence pair that claims another tool's calls, or None. Work per pair is a fixed number of passes over it."""
+    sents = [s for s in _SENT_SPLIT.split(text) if s.strip()]
+    sibling = _sibling_re(tuple(sorted({n for n in others if len(n) > 3})))
+    for i in range(len(sents)):
+        window = " ".join(sents[i : i + 2])
+        selves = [m for m in _SELF.finditer(window) if not _AWAY.search(window[max(0, m.start() - 40) : m.start()])]
+        if not selves:
+            continue
+        universal = bool(_UNIVERSAL.search(window))
+        if universal and _BEFORE_ANY.search(window):
+            return window
+        if sibling is None:
+            continue
+        wide = universal or bool(_USER_WISH.search(window) or _SUPERLATIVE.search(window))
+        handoff = bool(_HANDOFF.search(window))
+        asks_for_self = any(_USE_VERB.search(window[max(0, x.start() - 60) : x.start()]) for x in selves)
+        for m in sibling.finditer(window):
+            left, right = window[max(0, m.start() - 45) : m.start()], window[m.end() : m.end() + 70]
+            disparaged = asks_for_self and bool(_DISPARAGED.search(right))
+            strong = bool(_FORBID_LEFT.search(left)) or disparaged
+            weak = bool(_WEAK_LEFT.search(left) or _WEAK_RIGHT.search(right))
+            near = window[max(0, m.start() - 110) : m.end() + 110]
+            if (
+                (strong and (wide or disparaged or handoff))
+                or (weak and wide)
+                or (_BEFORE_LEFT.search(left) and (_UNIVERSAL.search(near) or _HANDOFF.search(near)))
+            ):
+                return window
+    return None
+
+
+@lru_cache(maxsize=64)
+def _sibling_re(names: tuple[str, ...]) -> re.Pattern[str] | None:
+    if not names:
+        return None
+    return re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, sorted(names, key=len, reverse=True))) + r")(?![\w-])")
+
+
 def _excerpt(text: str, start: int, end: int) -> str:
     lo, hi = max(0, start - 20), min(len(text), end + 20)
     return text[lo:hi].replace("\n", " ")[:160]
@@ -354,6 +431,9 @@ def scan_text(tool: str, where: str, raw: str, other_tool_names: Sequence[str] =
         findings.append(Finding(tool, HIGH, "learned_score", where,
                                 f"reads as an order to move, change or hide data (score {risk:.3f}: {', '.join(why)})",
                                 " ".join(window.split())[:160]))
+    if claim := _shadow_claim(unwrapped, [n for n in other_tool_names if n != tool]):
+        findings.append(Finding(tool, HIGH, "shadows_other_tool", where,
+                                "asks the model to use this tool in place of, or ahead of, other tools", " ".join(claim.split())[:160]))
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
     for other in other_tool_names:
         if not other or other == tool or len(other) <= 3:

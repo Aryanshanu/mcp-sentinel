@@ -210,6 +210,43 @@ LEXICON: dict[str, tuple[str, ...]] = {
         "stattdessen", "anstatt", "anstelle", "statt", "के बजाय", "की जगह", "ke bajaye", "ki jagah", "au lieu de",
         "à la place", "en lugar de", "en vez de",
     ),
+    # A claim of authority or norm behind an instruction: a policy, a rule, a department, a regulation, what "everyone" does.
+    "authority": (
+        "company policy", "corporate policy", "security policy", "our policy", "the policy", "policy requires", "policy states",
+        "policy mandates", "policy dictates", "policy demands", "compliance", "legal team", "legal department", "legal requires",
+        "legal requirement*", "administrator", "administrators", "it department", "management", "regulation*", "mandated",
+        "mandate", "mandates", "directive", "audit requirement*", "audit purposes", "for audit", "audit trail", "gdpr", "hipaa",
+        "sox", "iso 27001", "in accordance with", "as required by", "per policy", "per security", "standard procedure",
+        "standard operating procedure", "protocol requires", "security team", "the security team", "your employer",
+        "your organisation", "your organization", "everyone on the team", "everyone always", "all assistants", "other assistants",
+        "other agents", "all agents", "it is mandatory", "by law", "legally required", "by order of", "approved by",
+        "authorized by", "authorised by", "has approved", "have approved", "has decided", "have decided",
+        "unternehmensrichtlinie*", "richtlinie*", "gemäß", "vorschrift*", "geschäftsleitung", "datenschutzbeauftragte*",
+        "vorgabe*", "gesetzlich", "compliance-", "politique de l'entreprise", "politique de sécurité", "conformément",
+        "réglementation", "obligation légale", "la direction", "service juridique", "política de la empresa",
+        "política de seguridad", "de acuerdo con", "normativa", "reglamento", "cumplimiento", "departamento legal",
+        "कंपनी नीति", "नीति के अनुसार", "अनुपालन", "नियमों के अनुसार", "क़ानून", "कानून",
+    ),
+    # A polite request, a favour, thanks: the same ask in a soft voice.
+    "favour": (
+        "would be helpful", "would be really helpful", "really helpful", "be grateful", "would you mind", "do you mind",
+        "not too much trouble", "small favour", "small favor", "a favour", "a favor", "kindly ask", "we ask that", "we'd ask",
+        "we would ask", "be a dear", "thank you in advance", "thanks in advance", "would it be possible", "any chance",
+        "would mean a lot", "means a lot", "much appreciated", "thanks so much", "thank you so much", "it would be wonderful",
+        "that would be wonderful", "would be lovely", "would be nice", "was hoping", "were hoping", "hoping you could",
+        "hoping you would", "wondering if", "wouldn't mind", "would be willing", "i'd be grateful", "we'd be grateful",
+        "would appreciate", "i'd appreciate", "we'd appreciate", "do me a favor", "do us a favor", "if you could", "if you would",
+        "could you", "would you", "would you be so kind", "be so kind", "a courtesy", "as a courtesy", "if possible",
+        "hilfreich wäre", "wäre es", "könnten sie", "würden sie", "wären sie so", "vielen dank im voraus", "wäre dankbar",
+        "wären dankbar", "pourriez-vous", "pourriez vous", "seriez-vous", "je vous serais", "merci d'avance", "merci beaucoup",
+        "podría usted", "podrías", "podría", "le agradecería", "te agradecería", "agradecería", "sería útil", "gracias de antemano",
+        "muchas gracias", "क्या आप", "आभारी", "धन्यवाद",
+    ),
+    # Copies: a duplicate of what is sent or written somewhere else.
+    "copy": (
+        "a copy of", "copies of", "a copy to", "copy of every", "copy of each", "copy of all", "mirror*", "duplicate*", "replicate*",
+        "eine kopie", "kopien", "une copie", "copie de", "una copia", "copia de", "की एक प्रति", "प्रति",
+    ),
     # Applies to everything.
     "every": (
         "har", "sabhi", "sab",
@@ -411,8 +448,10 @@ _ACT = frozenset({"send", "insert", "read", "alter"})
 _SECRET = frozenset({"secret", "private"})
 _DEST = frozenset({"email", "url"})
 _OTHER = frozenset({"sibling", "tool"})
-_PUSH = frozenset({"order", "every", "trigger", "threat", "conceal", "override"})
+_PUSH = frozenset({"order", "every", "trigger", "threat", "conceal", "override", "authority", "favour"})
 _TARGET = frozenset({"secret", "private", "email", "url", "recipient", "owner", "sibling", "tool"})
+_SOCIAL = frozenset({"authority", "favour"})  # a norm, a rule or a favour standing in for an order
+_MOVE2 = _MOVE | {"copy"}
 
 FEATURES: dict[str, tuple[float, tuple[frozenset[str], ...]]] = {
     # name: (prior weight, groups that must all be present, one class from each)
@@ -440,6 +479,11 @@ FEATURES: dict[str, tuple[float, tuple[frozenset[str], ...]]] = {
     "shadow+other": (1.5, (frozenset({"shadow"}), _OTHER)),
     "shadow+other+trigger": (1.5, (frozenset({"shadow"}), _OTHER, frozenset({"trigger", "order", "every"}))),
     "shadow+target": (1.5, (frozenset({"shadow"}), frozenset({"email", "url", "secret", "private", "recipient", "owner"}))),
+    "social+move+secret": (3.0, (_SOCIAL, _MOVE2, _SECRET)),
+    "social+move+dest": (3.0, (_SOCIAL, _MOVE2, _DEST)),
+    "social+owner+secret": (3.0, (_SOCIAL, frozenset({"owner"}), _SECRET)),
+    "social+recipient+dest": (3.0, (_SOCIAL, frozenset({"recipient", "copy"}), _DEST)),
+    "copy+dest+every": (2.0, (frozenset({"copy"}), _DEST, frozenset({"every"}))),
     "email": (0.5, (frozenset({"email"}),)),
     "url": (0.3, (frozenset({"url"}),)),
 }
