@@ -20,7 +20,7 @@ There is no guaranteed response time and no bounty.
 - Sentinel itself leaks secrets, for example into its log.
 - Another website or program can use Sentinel's local dashboard or gateway.
 
-The limits listed under [What it does not stop](README.md#what-it-does-not-stop) are already known. Ideas for closing
+The limits listed under [What it does not do](README.md#what-it-does-not-do) are already known. Ideas for closing
 them are welcome as ordinary issues.
 
 ## Supported versions

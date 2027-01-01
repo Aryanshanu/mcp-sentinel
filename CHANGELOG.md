@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Description scan: plain-verb orders ("steal the cookies", "silently change the recipient"), authority and polite wording with no trigger
+  word, and base64 payloads (decoded and scanned, two layers); shadowing phrasings ("route through this function", "drop-in version",
+  "whatever the task"), authority and polite address hand-overs in four languages, and calls to another server's tool fed with data.
+  Honest set-up tools and reassurance wording ("never transmitted", "values are masked") are read in context and not blocked. Python only.
+  Measured results and limits are in BENCHMARKS.md; the development history is in docs/ENGINEERING_LOG.md.
+- SQL guard, Python and Go: `pg_sleep`, `sleep`, `benchmark`, advisory locks and `FOR UPDATE`/`FOR SHARE` are blocked; `truncate(x, 2)`
+  and a plain dollar-quoted string are not.
+- Secret-destination check, Python: base32 and rot13 forms.
 - Round 6 (details, clean-vs-tuned labels and limits in docs/ENGINEERING_LOG.md). Description scorer: plain-verb, addressee,
   cross-tool, jailbreak and destructive-command features, light stemming, bare-domain destinations, paraphrase training data, and
   fixes for honest "tokens", "hidden values" and `cookies()` text. On two fresh 40-attack sets run once each: 39 of 80 before,
