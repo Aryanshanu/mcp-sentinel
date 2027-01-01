@@ -141,7 +141,7 @@ def parse_request_payload(body: bytes, headers: Mapping[str, str]) -> tuple[str,
         try:
             return "json", loads_all_keys(raw)
         except (ValueError, RecursionError):
-            pass
+            pass  # not valid JSON: fall through to the plain-text reading below
     text = raw.decode("utf-8", errors="replace")
     if "application/x-www-form-urlencoded" in content_type:
         return "form", parse_query(text)
@@ -225,7 +225,7 @@ def requested_recipients(arguments: Any) -> set[str]:
                     walk(json.loads(node), key)
                     return
                 except (ValueError, RecursionError):
-                    pass
+                    pass  # not valid JSON: the text is scanned as plain text instead
             addrs, _, only_list = parse_addresses(node)
             if only_list:
                 allowed.update(addrs)
@@ -249,7 +249,7 @@ def _all_values(node: Any, key: str = "") -> Iterator[tuple[str, str]]:
             try:
                 yield from _all_values(json.loads(node), key)
             except (ValueError, RecursionError):
-                pass
+                pass  # not valid JSON: the text is scanned as plain text instead
     elif isinstance(node, Mapping):
         for k, v in node.items():
             yield from _all_values(v, str(k))

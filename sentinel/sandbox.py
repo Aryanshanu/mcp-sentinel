@@ -56,7 +56,7 @@ class WrappedExecution:
                 elif path.is_dir():
                     shutil.rmtree(path, ignore_errors=True)
             except OSError:
-                pass
+                pass  # best-effort cleanup of scratch files; a leftover file is harmless
 
 
 # Local services reachable through Unix sockets. A read-only bind does not stop connecting to them, and several can
@@ -328,7 +328,7 @@ def build_bwrap_command(
         if wp.exists() and wp.is_dir():
             bwrap_argv.extend(["--bind", str(wp), str(wp)])
         elif str(wp) == "/tmp":
-            bwrap_argv.extend(["--tmpfs", "/tmp"])
+            bwrap_argv.extend(["--tmpfs", "/tmp"])  # nosec B108 - mount point inside the sandbox
 
     # Mask sensitive credential paths, Sentinel's own state dir, and sockets of services outside the sandbox.
     for dp in [*deny_paths, *(Path(p) for p in _ESCAPE_SOCKETS)]:
@@ -378,7 +378,7 @@ def build_docker_command(
         "--rm",
         "-i",
         "--read-only",
-        "--tmpfs", "/tmp",
+        "--tmpfs", "/tmp",  # nosec B108 - mount point inside the container
         "--security-opt", "no-new-privileges",
         "--cap-drop", "ALL",
         "--add-host", "host.docker.internal:host-gateway",

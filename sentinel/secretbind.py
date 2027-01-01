@@ -485,7 +485,7 @@ class SecretGuard:
             self.state_file.parent.mkdir(parents=True, exist_ok=True)
             self.state_file.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
         except OSError:
-            pass
+            pass  # the fingerprint memo is only a cache; losing a write costs nothing
 
     # --- the check ---
 

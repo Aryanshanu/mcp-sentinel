@@ -192,7 +192,7 @@ class RegistryServer:
                 self._server.shutdown()
                 self._server.server_close()
             except OSError:
-                pass
+                pass  # the server is already closed or never started; nothing left to stop
             self._server = None
         if self._thread is not None:
             self._thread.join(timeout=2.0)
@@ -210,15 +210,17 @@ def pull_verified_manifest(
     import urllib.error
     import urllib.request
 
+    if not registry_url.lower().startswith(("http://", "https://")):
+        return False, "The registry URL must start with http:// or https://.", None
     base = registry_url.rstrip("/")
     filename = name if name.endswith(".json") else f"{name}.json"
     manifest_url = f"{base}/manifests/{filename}"
     sig_url = f"{base}/manifests/{filename}.sig.json"
 
     try:
-        with urllib.request.urlopen(manifest_url, timeout=15) as r1:
+        with urllib.request.urlopen(manifest_url, timeout=15) as r1:  # noqa: S310  # nosec B310 - http(s) only, checked above
             manifest_bytes = r1.read()
-        with urllib.request.urlopen(sig_url, timeout=15) as r2:
+        with urllib.request.urlopen(sig_url, timeout=15) as r2:  # noqa: S310  # nosec B310 - http(s) only, checked above
             sig_bytes = r2.read()
     except (urllib.error.URLError, OSError) as exc:
         return False, f"download failed: {exc}", None

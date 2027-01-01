@@ -90,7 +90,7 @@ def _package_code_files(script: Path) -> tuple[list[Path], bool]:
     try:
         shared.add(Path.home().resolve())
     except RuntimeError:
-        pass
+        pass  # no home directory on this system: only the other shared paths apply
     manifests = _discover_nearby_manifests(script.parent)
     root = manifests[0].parent if manifests and manifests[0].parent not in shared else script.parent
     files: list[Path] = []

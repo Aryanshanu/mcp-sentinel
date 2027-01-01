@@ -389,7 +389,7 @@ class RemoteMcpGateway:
             if isinstance(parsed, dict):
                 req_msg = parsed
         except (UnicodeDecodeError, json.JSONDecodeError):
-            pass
+            pass  # not JSON: keep the default empty request message
 
         method = str(req_msg.get("method", "")) if req_msg else ""
         msg_id = req_msg.get("id") if req_msg else None
@@ -542,7 +542,7 @@ class RemoteMcpGateway:
                 self._server.shutdown()
                 self._server.server_close()
             except OSError:
-                pass
+                pass  # the server is already closed or never started; nothing left to stop
             self._server = None
         if self._thread is not None:
             self._thread.join(timeout=2.0)

@@ -574,7 +574,7 @@ class _ProxyHandler(socketserver.BaseRequestHandler):
         try:
             _send_blocked(sock, [violation])
         except OSError:
-            pass
+            pass  # the client has gone: the block stands, there is nobody to tell
 
     def _handle_connect(self, proxy: ScopedEgressProxy, client_sock: socket.socket, authority: str) -> None:
         t0 = time.perf_counter_ns()
@@ -700,7 +700,7 @@ class _ProxyHandler(socketserver.BaseRequestHandler):
             try:
                 tls_client.close()
             except OSError:
-                pass
+                pass  # already closed by the peer
 
     def _handle_plain_http(
         self,
@@ -901,7 +901,7 @@ class ScopedEgressProxy:
                 self._server.shutdown()
                 self._server.server_close()
             except OSError:
-                pass
+                pass  # the server is already closed or never started; nothing left to stop
             self._server = None
         if self._thread is not None:
             self._thread.join(timeout=2.0)

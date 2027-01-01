@@ -1091,7 +1091,7 @@ class ApprovalDashboardServer:
                 self._server.shutdown()
                 self._server.server_close()
             except OSError:
-                pass
+                pass  # the server is already closed or never started; nothing left to stop
             self._server = None
         if self._thread is not None:
             self._thread.join(timeout=2.0)

@@ -585,12 +585,12 @@ class StdioProxy:
                         break
                     self._handle_client_line(line, server_in)
             except (BrokenPipeError, OSError):
-                pass
+                pass  # the client or server closed the pipe: the session is over
             finally:
                 try:
                     server_in.close()
                 except OSError:
-                    pass
+                    pass  # already closed by the peer
 
         def _pump_server_to_client() -> None:
             try:
@@ -600,7 +600,7 @@ class StdioProxy:
                         break
                     self._handle_server_line(line)
             except (BrokenPipeError, OSError):
-                pass
+                pass  # the client or server closed the pipe: the session is over
 
         label = re.sub(r"[^\w.@/-]", "_", self.server_name)
 
@@ -615,7 +615,7 @@ class StdioProxy:
                     sys.stderr.buffer.write(server_stderr_line(label, chunk))
                     sys.stderr.buffer.flush()
             except OSError:
-                pass
+                pass  # stderr is gone (closed pipe): stop forwarding server errors
 
         t_in = threading.Thread(target=_pump_client_to_server, name="sentinel-c2s", daemon=True)
         t_out = threading.Thread(target=_pump_server_to_client, name="sentinel-s2c", daemon=True)

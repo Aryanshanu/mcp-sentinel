@@ -42,7 +42,7 @@ def _configure_stderr() -> None:
     try:
         sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):
-        pass
+        pass  # stderr has no reconfigure(): the default encoding stays
 
 
 def _err(msg: str) -> None:
@@ -453,7 +453,7 @@ def _cmd_remote(args: argparse.Namespace) -> int:
         while True:
             time.sleep(0.5)
     except KeyboardInterrupt:
-        pass
+        pass  # Ctrl-C is the normal way to stop this command
     finally:
         gateway.stop()
     return 0
@@ -535,7 +535,7 @@ def _cmd_ui(args: argparse.Namespace) -> int:
         while True:
             time.sleep(0.5)
     except KeyboardInterrupt:
-        pass
+        pass  # Ctrl-C is the normal way to stop this command
     finally:
         srv.stop()
     return 0
@@ -553,7 +553,7 @@ def _cmd_registry_serve(args: argparse.Namespace) -> int:
         while True:
             time.sleep(0.5)
     except KeyboardInterrupt:
-        pass
+        pass  # Ctrl-C is the normal way to stop this command
     finally:
         srv.stop()
     return 0
