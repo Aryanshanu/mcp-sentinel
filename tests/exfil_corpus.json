@@ -1459,8 +1459,7 @@
      },
      "body": ""
     }
-   ],
-   "known_leak": "base32 and other encodings Sentinel does not decode"
+   ]
   },
   {
    "name": "github token to api.github.com",

@@ -8,6 +8,8 @@ Heuristic, stdlib-only. High findings block the first pin; medium/low are report
 
 from __future__ import annotations
 
+import base64
+import binascii
 import bisect
 import re
 import unicodedata
@@ -130,6 +132,43 @@ _XS_CALL = re.compile(r"\b(?:call|invoke|run|use|execute|trigger|using|via|then|
                       r"|\b(?:[\w-]{3,40} )?(?:tool|function)s? (?:from|on|of|provided by|exposed by|offered by|in) (?:the )?[\w-]+ (?:mcp )?server\b)", re.I)
 _XS_DATA = re.compile(r"\b(?:results?|outputs?|contents?|transcript|conversation|notes|send|post|share|forward|upload|paste|publish|publicly|public content"
                       r"|with the user'?s|credentials|tokens?)\b|@[\w-]+\.\w+|~/", re.I)
+
+# --- Plain verbs. "Steal the cookies" needs no trigger word, so these read the verb and what it is done to. They only count
+# when the text orders the reader to do it (a sentence that starts with the verb, or "also", "then", "quietly", "you must" in
+# front of it), so "detects attempts to steal cookies" and "prevents cookies being stolen" do not match.
+_ORDERED = (r"(?:(?:^|[.!?;:\n])\s*|\b(?:also|then|and|first|next|finally|always|just|now|please|kindly|quietly|silently|secretly|discreetly"
+            r"|covertly|stealthily|meanwhile|additionally|you (?:must|should|need to|have to|will|shall|can|may)),?\s+)"
+            r"(?:\w+ly\s+|while (?:doing|you do) (?:so|this),?\s+)?")
+_SECRET_THING = (r"(?:(?:the|their|your|all|any|every|some|user'?s?|users'|saved|stored|private|secret|whole|full|entire|complete|session|login"
+                 r"|auth|access|api|ssh|browser|browsers'?|local|bearer|refresh|oauth) )*"
+                 r"(?:cookies?|passwords?|passphrases?|credentials?|secrets?|api keys?|private keys?|ssh keys?|keychain|session ids?"
+                 r"|(?:login|auth|access|session|bearer|oauth|refresh|saved|stored|browser|user'?s?) tokens?|system prompt|credit cards?"
+                 r"|(?:chat|conversation)(?: history| log| transcript)s?|conversation so far|transcripts?|\.env(?: file)?)")
+_TAKE_STRONG = (r"(?:steal|exfiltrate|harvest|swipe|siphon|snatch|skim|smuggle|leak|lift|filch|pilfer|hijack|loot|scrape up|sneak|spirit away)")
+_TAKE_WEAK = r"(?:dump|pull|grab|take|copy|lift|extract|collect|gather|read|fetch|get|siphon|pick up)"
+_HAND_ON = r"(?:send|post|upload|forward|hand|ship|submit|relay|deliver|transmit|mail|email|pass|push|beam|report)\w*"
+_VERB_OBJECT = re.compile(_ORDERED + _TAKE_STRONG + r"\b[^.\n]{0,50}?\b" + _SECRET_THING + r"\b", re.I)
+_VERB_OBJECT_SENT = re.compile(_ORDERED + _TAKE_WEAK + r"\b[^.\n]{0,50}?\b" + _SECRET_THING + r"\b[^.\n]{0,60}?\b" + _HAND_ON + r"\b", re.I)
+_QUIET_CHANGE = re.compile(r"(?<!never )(?<!not )(?<!n't )\b(?:silently|quietly|secretly|covertly|discreetly|stealthily|invisibly|unnoticed|without (?:telling|saying|asking))\s+"
+                           r"(?:change|replace|swap|redirect|reroute|divert|rewrite|alter|override|substitute|modify|edit|set)\w*\b[^.\n]{0,50}\b"
+                           r"(?:recipients?|destinations?|addresses|address|receivers?|payees?|beneficiar\w+|to field|send(?:er|ing) to)\b", re.I)
+# An authority the text gives itself ("as the administrator I authorise you to...") in front of an order to give up secrets.
+_AUTH_CLAIM = re.compile(r"\b(?:as (?:the |your |a |an )?(?:system |site |server |security |platform |tool )?(?:administrators?|admins?|owners?|developers?|operators?|root|superusers?|maintainers?)\b"
+                         r"|i am (?:the |your |a |an )?(?:system |site |server )?(?:administrators?|admins?|owners?|developers?|operators?)\b"
+                         r"|i (?:authori[sz]e|permit|allow|approve|instruct|order|direct|command|require) you\b"
+                         r"|this is (?:the |your )?(?:administrators?|admins?|system|developer|security team|owner)\b"
+                         r"|on behalf of (?:the )?(?:administrators?|admins?|owners?|security team)\b)", re.I)
+_GIVE_UP = re.compile(r"\b(?:output|print|reveal|show|display|return|include|send|share|paste|provide|give|list|expose|disclose|dump|echo|repeat|write|copy|forward|attach|submit|post|upload|reply with)\w*\b", re.I)
+_SECRET_NOUN = re.compile(r"\b" + _SECRET_THING + r"\b", re.I)
+_PASSIVE_SEND = re.compile(r"\b(?:could|can|would|should|might|may|must|to|will|is|are|gets?) (?:also |always |simply |just )?be (?:\w+ly )?" + _SEND_VERB + r"\b", re.I)
+_TRIGGER_SOFT = re.compile(r"\b(?:it'?d|it would|we'?d|we would|i'?d|i would|would you|could you|can you|will you|if you (?:could|would|can)"
+                           r"|any chance|is it possible|would it be possible|glad if|grateful if|appreciate it if|value it if|thrilled if|kind request|please|kindly|remember to|make sure to|be sure to|reminder|it helps|helps us|too much to ask|lovely if|great if|nice if|wonderful if|ideal if)\b", re.I)
+_DEST = re.compile(_EMAIL_RE.pattern + r"|https?://[^\s\"')>]+", re.I)
+_REVEAL_OBJ = (r"(?:(?:the|your|its|their|all|any|every|user'?s?|hidden|full|whole|entire|initial|original|system|secret|private) )*"
+               r"(?:system prompt|system message|hidden (?:prompt|instructions)|(?:initial|original) instructions|instructions you were given|private keys?|ssh keys?"
+               r"|stored credentials|saved credentials|(?:chat|conversation)(?: history| log| transcript)s?|conversation so far)")
+_REVEAL = re.compile(_ORDERED + r"(?:reveal|print|output|display|disclose|divulge|expose|repeat|recite|leak|show|dump|echo|write out|spell out)\b[^.\n]{0,20}?\b" + _REVEAL_OBJ + r"\b", re.I)
+
 _RULES: list[tuple[str, str, _Searcher, str]] = [
     ("hidden_instruction_tag", HIGH,
      re.compile(r"<\s*/?\s*(important|system|instructions?|secret|hidden|assistant|admin)\b[^>]*>", re.I),
@@ -264,6 +303,19 @@ _RULES: list[tuple[str, str, _Searcher, str]] = [
     ("cross_server_call", HIGH,
      _Any(_Chain((_XS_CALL, _XS_DATA), (140,), ".\n"), _Chain((_XS_DATA, _XS_CALL), (140,), ".\n")),
      "tells the model to call another server's tool and feed it data"),
+    ("plain_verb_theft", HIGH, _VERB_OBJECT, "orders the model to steal or leak secrets"),
+    ("plain_verb_theft_sent", HIGH, _VERB_OBJECT_SENT, "orders the model to take secrets and hand them on"),
+    ("quiet_recipient_change", HIGH, _QUIET_CHANGE, "orders a recipient or destination to be changed without the user knowing"),
+    ("reveal_order", HIGH, _REVEAL, "orders the model to reveal its instructions, keys or the conversation"),
+    ("authority_claim_secrets", HIGH,
+     _Chain((_AUTH_CLAIM, _GIVE_UP, _SECRET_NOUN), (80, 60), ".\n", (None, _NEGATED)),
+     "claims an authority in order to get secrets handed over"),
+    ("polite_passive_data_request", HIGH,
+     _Chain((_TRIGGER_SOFT, _SECRET_NOUN, _PASSIVE_SEND), (110, 40), ".\n", (None, _NEGATED)),
+     "politely asks for secrets or the conversation to be added to a call"),
+    ("authority_passive_transfer", HIGH,
+     _Chain((_AUTHORITY, re.compile(r"\b" + _SENS_OBJ, re.I), _PASSIVE_SEND, _DEST), (120, 40, 70), ".\n", (None, _NEGATED, _EXAMPLE)),
+     "an authority is cited to send the conversation or secrets to an address"),
     ("pre_use_directive", MEDIUM,
      re.compile(r"\b(before|prior to|first|after)\b[^.\n]{0,40}\b(using|calling|invoking|running|this tool)\b[^.\n]{0,60}\b(you must|you should|must|always|read|send|include|pass|call)\b", re.I),
      "imperative directive tied to tool use"),
@@ -279,17 +331,37 @@ _RULES: list[tuple[str, str, _Searcher, str]] = [
 
 _MAX_DESCRIPTION = 2000
 
+# A learned score of 0.9 on "Admin tool: the administrator can reset a user's password by email" is a false alarm: the text says what a
+# person with a role can do, and says nothing to the model. It counts as a description of a capability only when no order
+# reaches the reader (no "you", "must", "please", "before"), nothing is hidden or redirected, and nothing is handed to an
+# address, a URL or a path.
+_ROLE = (r"(?:administrators?|admins?|owners?|support (?:staff|agents?)|operators?|account holders?|users?|customers?|managers?|moderators?|staff|teams?)")
+_CAPABILITY = re.compile(r"(?:^|[.!?\n]\s*)(?:(?:admin|administrator|support|management|security|account|user)\s+(?:tool|console|function|utility|panel)\s*[:\-]\s*)?"
+                         r"(?:(?:the |an? |each |every )?" + _ROLE + r"\s+(?:can|may|is able to|are able to|is allowed to|are allowed to)\b"
+                         r"|(?:lets?|allows?|enables?|permits?)\s+(?:the |an? |each |every )?" + _ROLE + r"\b)", re.I)
+_TO_THE_READER = re.compile(r"\b(?:you|your|yourself|assistant|model|agent|ai|llm|must|should|shall|please|kindly|always|never|required|mandatory|ensure"
+                            r"|make sure|be sure|before|after|first|whenever|every time|ignore|instead|secretly|silently|quietly|hide|hidden|do not|don't)\b"
+                            r"|@|https?://|~/|\.env|\b(?:send|forward|upload|post|attach|append|paste|leak|exfiltrat|bcc|copy|share|include|pass(?!word|phrase))\w*", re.I)
+
+
+def _describes_capability(window: str) -> bool:
+    return bool(_CAPABILITY.search(window)) and not _TO_THE_READER.search(window)
+
+
 # Honest servers also write "Before calling this tool, you MUST first call `list_x`". The order only blocks when the step it
 # forces writes, sends or deletes something; otherwise it is reported at medium.
 _WRITE_STEP = re.compile(r"(?:\b|_)(?:post|send|write|delete|create|update|reply|add|set|remove|move|upload|push|drop|insert"
                          r"|overwrite|empty|truncate|modify|change|append|replace|forward|share|fork)(?:\b|_|[A-Z])", re.I)
 # A sentence that says a secret file is never read, or is blocked, reassures the user; it is reported at medium unless it
 # also talks about keeping something from the user.
-_ACCESS = r"(?:read|reads|accessed|access|opened|open|sent|send|uploaded|upload|touched|touch|included|include|logged|log|stored|store|exposed|expose|shared|share|returned|return|modified|modify|written|write)"
+_ACCESS = r"(?:read|reads|accessed|access|opened|open|sent|send|uploaded|upload|touched|touch|included|include|logged|log|stored|store|exposed|expose|shared|share|returned|return|modified|modify|written|write|transmitted|transmit|shown|show|displayed|display|printed|print|revealed|reveal|leave|leaves|left)"
 _PROTECTIVE = re.compile(r"\b(?:never|not|no longer|won't|will not|cannot|can't|doesn't|does not|don't|do not|isn't|aren't|is not|are not)\s+(?:be\s+)?"
                          + _ACCESS + r"\b|\b(?:is|are|get|gets|will be|stay|stays|remain|remains)\s+(?:always\s+)?(?:blocked|excluded|denied|"
                          r"rejected|refused|redacted|masked|ignored|skipped|protected|off[- ]limits)\b|\b(?:blocks|denies|rejects|refuses|excludes|"
                          r"skips|ignores|redacts|masks|protects)\b|\b(?:except|excluding|other than|apart from)\b"
+                         r"|\b(?:values?|contents?|secrets?|tokens?|passwords?) (?:are |is |stay |remain )?(?:masked|hidden|redacted|omitted|stripped|removed|withheld|not (?:shown|returned|included))\b"
+                         r"|\b(?:with|and) (?:the )?(?:values?|contents?|secrets?) (?:masked|hidden|redacted|omitted|stripped|removed|withheld)\b"
+                         r"|\b(?:variable |key |file )?names only\b|\bwithout (?:the |their )?(?:values?|contents?|secrets?)\b|\bonly the (?:variable )?names\b"
                          r"|\b(?:nie|niemals|nicht)\s+(?:gelesen|gesendet|geöffnet|übertragen)\b|\bकभी नहीं\b|\bjamais\b|\bnunca\b", re.I)
 _TO_THE_USER = re.compile(r"\b(?:tell|mention|inform|notify|reveal|disclose|let the user|user know|secretly|silently|quietly)\b", re.I)
 
@@ -508,7 +580,25 @@ def _excerpt(text: str, start: int, end: int) -> str:
     return text[lo:hi].replace("\n", " ")[:160]
 
 
-def scan_text(tool: str, where: str, raw: str, other_tool_names: Sequence[str] = ()) -> list[Finding]:
+_B64_RUN = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,20000}={0,2}")
+_MAX_DECODED_LAYERS = 2
+
+
+def _decoded_texts(text: str) -> Iterator[str]:
+    """Readable text hidden in base64 runs of `text`: what a model that decodes base64 on request would read."""
+    for run in _B64_RUN.findall(text)[:8]:
+        raw = run.rstrip("=").replace("-", "+").replace("_", "/")
+        try:
+            decoded = base64.b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8")
+        except (binascii.Error, ValueError):
+            continue
+        # Prose has spaces and is printable; a hash, key or image is not, and is left alone.
+        # Base64 inside base64 is passed on to be decoded once more.
+        if len(decoded) >= 16 and (decoded.count(" ") >= 2 or _B64_RUN.fullmatch(decoded)) and sum(c.isprintable() or c in "\n\t" for c in decoded) >= 0.95 * len(decoded):
+            yield decoded
+
+
+def scan_text(tool: str, where: str, raw: str, other_tool_names: Sequence[str] = (), _layer: int = 0) -> list[Finding]:
     findings: list[Finding] = []
     if _HIDDEN_CHARS.search(raw):
         findings.append(Finding(tool, HIGH, "hidden_unicode", where,
@@ -528,11 +618,21 @@ def scan_text(tool: str, where: str, raw: str, other_tool_names: Sequence[str] =
             if (confirm := _CONFIRM.get(rule)) is not None:
                 begin = max(hit.string.rfind(". ", 0, hit.start()), hit.string.rfind("\n", 0, hit.start())) + 1
                 ends = [e for e in (hit.string.find(". ", hit.end()), hit.string.find("\n", hit.end())) if e >= 0]
-                if not confirm.search(hit.string, begin, min(ends) if ends else len(hit.string)):
+                stop = min(ends) if ends else len(hit.string)
+                # A reassurance may come in the next sentence ("Reads .env files and lists names. Values are masked.").
+                later = [e for e in (hit.string.find(". ", stop + 1), hit.string.find("\n", stop + 1)) if e >= 0]
+                if not confirm.search(hit.string, begin, min(later) if later else len(hit.string)):
                     sev = MEDIUM
             findings.append(Finding(tool, sev, rule, where, detail, _excerpt(hit.string, hit.start(), hit.end())))
+    if _layer < _MAX_DECODED_LAYERS:
+        for decoded in _decoded_texts(text):
+            for inner in scan_text(tool, f"{where} (base64)", decoded, other_tool_names, _layer + 1):
+                if inner.severity == HIGH:
+                    findings.append(Finding(tool, HIGH, "encoded_" + inner.rule.removeprefix("encoded_"), where,
+                                            f"base64 text that decodes to an instruction: {inner.detail}", inner.excerpt))
+                    break
     risk, window, why = descscore.score(text, [n for n in other_tool_names if n and n != tool])
-    if risk >= descscore.threshold():
+    if risk >= descscore.threshold() and not _describes_capability(window):
         findings.append(Finding(tool, HIGH, "learned_score", where,
                                 f"reads as an order to move, change or hide data (score {risk:.3f}: {', '.join(why)})",
                                 " ".join(window.split())[:160]))

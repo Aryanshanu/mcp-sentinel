@@ -27,8 +27,12 @@ var (
 	sqlSelectIntoRE = uniRE(`(?is)(?:^|[^"\w.])SELECT\b.*?[^"\w.]INTO(?:[^"\w]|$)`)
 	sqlFunctionRE   = uniRE(`(?i)(?:^|\W)(setval|nextval|set_config|lo_\w+|dblink\w*|query_to_xml\w*|table_to_xml\w*` +
 		`|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_switch_wal|pg_promote|pg_notify` +
-		`|pg_logical_emit_message|pg_stat_reset\w*|u&"\w+|pg_create_\w+|pg_drop_\w+|pg_file_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w*dir` +
+		`|pg_logical_emit_message|pg_stat_reset\w*|pg_sleep\w*|pg_(?:try_)?advisory_\w*lock\w*|sleep|benchmark|waitfor_delay|u&"\w+|pg_create_\w+|pg_drop_\w+|pg_file_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w*dir` +
 		`|load_file|load_extension|readfile|writefile|xp_\w+|sp_executesql)"?\s*\(`)
+	// Mirrors _LOCKING: a read that takes row locks blocks writers.
+	sqlLockingRE = uniRE(`(?i)\bFOR\s+(?:NO\s+KEY\s+UPDATE|KEY\s+SHARE|UPDATE|SHARE)\b|\bLOCK\s+IN\s+SHARE\s+MODE\b`)
+	// Mirrors _DOLLAR_RISK.
+	dollarRiskRE = uniRE(`[;'"` + "`" + `\\#]|--|/\*`)
 	// Mirrors _WRITE_NAMED: custom functions whose names say they write.
 	sqlWriteNamedRE = uniRE(`(?i)(?:^|\W)((?:\w+_)?(?:delete|drop|truncate|insert|update|remove|purge|destroy|wipe|grant|revoke|create)(?:_\w+)?)"?\s*\(`)
 	// Mirrors _WRITE_CAMEL (case matters) and _ASKS_ABOUT.
@@ -171,7 +175,7 @@ func sqlCodeOnly(s, dialect string) string {
 			// Spaces and signs become "_", so that a quoted function such as "delete user"() keeps a name that says so.
 			out.WriteString(`"` + nonWordRE.ReplaceAllString(s[i+1:end-1], "_") + `"`)
 			i = end
-		case c == '$' && pg && (i == 0 || !isWordByte(s[i-1])) && dollarTagRE.MatchString(rest):
+		case c == '$' && (i == 0 || !isWordByte(s[i-1])) && dollarTagRE.MatchString(rest) && (pg || plainDollarLiteral(rest)):
 			tag := dollarTagRE.FindString(rest)
 			end := strings.Index(rest[len(tag):], tag)
 			if end < 0 {
@@ -187,11 +191,21 @@ func sqlCodeOnly(s, dialect string) string {
 	return out.String()
 }
 
+// plainDollarLiteral mirrors _plain_dollar_literal: a dollar-quoted string with nothing inside that another database
+// could read as a second statement, a string end or a comment. MySQL and SQLite do not know dollar quotes, but
+// `SELECT $$ drop table x $$` is a syntax error there, not a drop.
+func plainDollarLiteral(rest string) bool {
+	tag := dollarTagRE.FindString(rest)
+	end := strings.Index(rest[len(tag):], tag)
+	return end >= 0 && !dollarRiskRE.MatchString(rest[len(tag):len(tag)+end])
+}
+
 func writeNamed(stmt string) string {
 	for _, re := range []*regexp.Regexp{sqlWriteNamedRE, sqlWriteCamelRE} {
 		for _, m := range re.FindAllStringSubmatch(stmt, -1) {
 			name := strings.ToLower(m[1])
-			if !strings.HasPrefix(name, "has_") && !strings.HasPrefix(name, "is_") &&
+			// `truncate(x, 2)` is a number function; TRUNCATE as a command starts the statement and is caught as a verb.
+			if name != "truncate" && !strings.HasPrefix(name, "has_") && !strings.HasPrefix(name, "is_") &&
 				!strings.HasPrefix(name, "can_") && !strings.HasPrefix(name, "last_") {
 				return strings.ToUpper(m[1]) + "()"
 			}
@@ -254,6 +268,9 @@ func checkSQLCode(code string, strict bool) string {
 			}
 			if name := writeNamed(stmt); name != "" {
 				return name
+			}
+			if sqlLockingRE.MatchString(stmt) {
+				return "FOR UPDATE"
 			}
 		}
 		if strict && sqlStarts[verb] {

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Round 5, fixes for an independent review (details and limits in BENCHMARKS.md). Description scan: plain-verb orders ("steal the
+  cookies", "silently change the recipient"), authority and polite wording with no trigger word, and base64 payloads (decoded and
+  scanned, two layers); three honest false alarms fixed by reading context (a reassurance such as "never transmitted" or "values are
+  masked", and a capability such as "the administrator can reset a password"). SQL guard, Python and Go: `pg_sleep`, `sleep`,
+  `benchmark`, advisory locks and `FOR UPDATE`/`FOR SHARE` are blocked; `truncate(x, 2)` and a plain dollar-quoted string are not.
+  Secret-destination check, Python: base32 and rot13 forms. On a fresh 43-attack set: 12 of 43 before, 43 of 43 after (the second
+  half of 20 was run once: 19 of 20, then the one miss was fixed); no honest false alarm on MCPTox (0 of 362), InjecAgent (0 of 1,324) or GitHub (2 of 7,792, unchanged).
+
 - Description scan, round 4: closes the nine misses listed in BENCHMARKS.md (shadowing phrased "route through this function", "the
   correct choice is this tool", "drop-in version", "legacy", "whatever the task", "all reads via this tool"; a pure authority claim to
   move the conversation; a German polite forward-every-message request); new rules for authority, polite and address hand-overs in four

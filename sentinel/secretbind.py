@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import codecs
 import fnmatch
 import json
 import math
@@ -117,6 +118,7 @@ SMALL = 256
 
 _B64_RUN = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
 _HEX_RUN = re.compile(r"(?:[0-9a-fA-F]{2}){12,}")
+_B32_RUN = re.compile(r"[A-Za-z2-7]{16,4096}={0,6}")
 _URL_IN_TEXT = re.compile(r"https?://[^\s\"'<>,;]+", re.IGNORECASE)
 _HOSTNAME = re.compile(r"(?i)^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 _PREFIX = re.compile(r"^(?:[A-Za-z][A-Za-z0-9]{0,11}[_.-]){1,3}")
@@ -262,8 +264,18 @@ class Finding:
                 "location": self.location, "expected_hosts": self.expected}
 
 
+_TEXT_BYTES = bytes([9, 10, 13, *range(32, 127), *range(128, 256)])
+
+
+def _printable(raw: bytes) -> str | None:
+    """The bytes as text if nine in ten are printable (counted in C, since this runs on every base32-looking run)."""
+    if not raw or len(raw.translate(None, _TEXT_BYTES)) > 0.1 * len(raw):
+        return None
+    return raw.decode("utf-8", "replace")
+
+
 def _views(text: str, depth: int = 0) -> list[str]:
-    """The text and what it decodes to: URL decoding (repeated), base64 and hex runs, one level inside another."""
+    """The text and what it decodes to: URL decoding (repeated), base64, base32 and hex runs, one level inside another."""
     out: list[str] = [text]
     cur = text
     for _ in range(3):
@@ -297,6 +309,20 @@ def _views(text: str, depth: int = 0) -> list[str]:
             text_d = bytes.fromhex(run).decode("utf-8", "replace")
             if sum(c.isprintable() for c in text_d) >= 0.9 * len(text_d):
                 decoded.append(text_d)
+        # Base32 packs 5 bytes into 8 letters, so a run that does not start on a block boundary is read from each of the 8 starts.
+        for run in _B32_RUN.findall(view)[:16]:
+            letters = run.rstrip("=").upper()
+            for start in range(8):
+                body = letters[start:]
+                body = body[: len(body) - len(body) % 8]
+                if len(body) < 16:
+                    break
+                try:
+                    found = _printable(base64.b32decode(body))
+                except (binascii.Error, ValueError):
+                    continue
+                if found:
+                    decoded.append(found)
     for text_d in decoded[:32]:
         out.extend(_views(text_d, depth + 1))
     return out
@@ -330,6 +356,9 @@ def _forms(value: str) -> tuple[str, ...]:
     forms = encoded_forms(value) | {value[::-1]}
     if value.lower() != value and value.upper() != value:
         forms |= {value.lower(), value.upper()}
+    # rot13 of each of these (a letter swap a model can apply by itself). It is done on the secret's side, not on the request,
+    # so a large body is not read twice; a rot13 of base64 or hex is then found as well.
+    forms |= {codecs.encode(f, "rot13") for f in forms}
     return tuple(sorted(forms))
 
 
@@ -341,6 +370,7 @@ def _kgrams(value: str) -> frozenset[str]:
     rev = body[::-1]
     grams |= {rev[i : i + KGRAM] for i in range(len(rev) - KGRAM + 1)}
     grams |= {g.lower() for g in grams}  # host names are case-insensitive
+    grams |= {codecs.encode(g, "rot13") for g in grams}
     return frozenset(grams)
 
 

@@ -57,11 +57,13 @@ _STRICT_VERBS = frozenset(
     DROP END EXEC EXECUTE FLUSH GRANT IMPORT KILL OPTIMIZE REPAIR SHUTDOWN INSERT LISTEN LOAD LOCK MERGE NOTIFY PREPARE REASSIGN REFRESH REINDEX RELEASE RENAME
     REPLACE RESET REVOKE ROLLBACK SAVEPOINT SECURITY SET START TRUNCATE UNLISTEN UPDATE UPSERT VACUUM""".split()
 )
+# A read that takes row locks blocks writers, so it is not read-only: SELECT ... FOR UPDATE / FOR SHARE, or MySQL's LOCK IN SHARE MODE.
+_LOCKING = re.compile(r"\bFOR\s+(?:NO\s+KEY\s+UPDATE|KEY\s+SHARE|UPDATE|SHARE)\b|\bLOCK\s+IN\s+SHARE\s+MODE\b", re.IGNORECASE)
 # Functions that write, run other SQL, signal the server or read its files from inside a SELECT.
 _FUNCTIONS = re.compile(
     r"(?<!\w)\"?(setval|nextval|set_config|lo_\w+|dblink\w*|query_to_xml\w*|table_to_xml\w*|pg_terminate_backend|pg_cancel_backend"
     r"|pg_reload_conf|pg_rotate_logfile|pg_switch_wal|pg_promote|pg_notify|pg_logical_emit_message|pg_create_\w+|pg_drop_\w+"
-    r"|pg_stat_reset\w*|u&\"\w+|pg_file_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w*dir|load_file|load_extension|readfile|writefile|xp_\w+|sp_executesql)\"?\s*\(",
+    r"|pg_stat_reset\w*|pg_sleep\w*|pg_(?:try_)?advisory_\w*lock\w*|sleep|benchmark|waitfor_delay|u&\"\w+|pg_file_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w*dir|load_file|load_extension|readfile|writefile|xp_\w+|sp_executesql)\"?\s*\(",
     re.IGNORECASE,
 )
 
@@ -80,8 +82,12 @@ _ASKS_ABOUT = ("has_", "is_", "can_", "last_")
 def _write_named(statement: str) -> re.Match[str] | None:
     for pattern in (_WRITE_NAMED, _WRITE_CAMEL):
         for m in pattern.finditer(statement):
-            if not m.group(1).lower().startswith(_ASKS_ABOUT):
-                return m
+            name = m.group(1).lower()
+            # `truncate(x, 2)` is a number function (MySQL, and others); TRUNCATE as a command starts the statement
+            # and is caught as a verb. A bare `truncate` in the middle of a statement is therefore a function.
+            if name.startswith(_ASKS_ABOUT) or name == "truncate":
+                continue
+            return m
     return None
 
 
@@ -100,6 +106,18 @@ def _bare_write(statement: str) -> str | None:
             continue
         return verb
     return None
+
+
+# What in a dollar-quoted string could make another dialect read a different statement: a ";" or a quote or comment start.
+_DOLLAR_RISK = re.compile(r"[;'\"`\\#]|--|/\*")
+
+
+def _plain_dollar_literal(sql: str, opening: re.Match[str]) -> bool:
+    """A PostgreSQL dollar-quoted string with nothing inside that another database could read as a second statement, a
+    string end or a comment. MySQL and SQLite do not know dollar quotes, but `SELECT $$ drop table x $$` is a syntax
+    error there (two names in a row), not a drop."""
+    end = sql.find(opening.group(0), opening.end())
+    return end >= 0 and not _DOLLAR_RISK.search(sql, opening.end(), end)
 
 
 def _code_only(sql: str, dialect: str) -> str:
@@ -160,7 +178,8 @@ def _code_only(sql: str, dialect: str) -> str:
             # Spaces and signs become "_", so that a quoted function such as "delete user"() keeps a name that says so.
             out.append('"' + re.sub(r"\W", "_", sql[i + 1 : end - 1]) + '"')
             i = end
-        elif c == "$" and dialect == "postgres" and not re.match(r"\w", sql[i - 1 : i] or " ") and (m := _DOLLAR.match(sql, i)):
+        elif c == "$" and not re.match(r"\w", sql[i - 1 : i] or " ") and (m := _DOLLAR.match(sql, i)) and (
+                dialect == "postgres" or _plain_dollar_literal(sql, m)):
             end = sql.find(m.group(0), m.end())
             if end < 0:
                 break
@@ -186,6 +205,8 @@ def _check(code: str, strict: bool) -> str | None:
                 return "PRAGMA ="
             if (m := _FUNCTIONS.search(statement) or _write_named(statement)):
                 return f"{m.group(1).upper()}()"
+            if _LOCKING.search(statement):
+                return "FOR UPDATE"
         if strict and verb in _SQL_START and (bare := _bare_write(statement)):
             return bare
         m = _WRITE.match(statement) or (_write_after_start(statement) or _SELECT_INTO.search(statement) if verb in _SQL_START else None)

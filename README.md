@@ -242,7 +242,7 @@ A security tool that hides its limits is a risk of its own. The five that matter
 - **Linux needs `bwrap` and `pasta`** for full network isolation. Without `pasta`, a server can bypass the proxy. Use
   `--require-sandbox` to refuse to run without a sandbox, and check `sandbox-status` for "Net isolation: hard".
   Ubuntu 24.04+ blocks the user namespaces that both need, unless you allow them.
-- **Some ways of hiding a secret still pass**: encodings other than base64, hex and URL encoding (base32, for example), pieces
+- **Some ways of hiding a secret still pass**: encodings other than base64, hex, base32, rot13 and URL encoding (Go does not decode base32 or rot13), pieces
   shorter than 10 characters with other values between them in the same field, and encryption. Reversed, case-changed, split
   and partly sent secrets are caught. Sent one character per request, the first 13 characters of a GitHub token get out before
   the block.
