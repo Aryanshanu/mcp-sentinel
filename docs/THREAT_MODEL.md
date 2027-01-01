@@ -8,6 +8,21 @@
 - **Out of scope:** other malware already running as your user, and prompt injection from content that a tool returns.
   If that makes the AI itself ask for a wrong recipient, Sentinel sees a normal request.
 
+## Assumptions, and what Sentinel does not claim
+
+- **Trust on first use.** If a server is already malicious when you approve it, Sentinel pins the malicious version. It
+  then stops later changes, and limits what the server can send out, but it does not judge the first version.
+- **The AI is a confused deputy.** If the model is talked into naming an attacker as a recipient, the request the server
+  makes matches what the tool was asked to do. Sentinel sees a normal request. Prompt injection is out of scope.
+- **Secrets in formats it does not know.** Secret-destination binding learns a secret's home host from its name or shape, or from the first host it is sent to.
+  A secret of an unknown shape is bound to the first host that receives it. Reversed, split, hex, base64, base32 and rot13 forms
+  are recognised; encryption or a different cipher is not.
+- **The description scan is a tripwire, not a classifier you can rely on.** It combines phrase rules and a small learned
+  scorer. On public attack text it catches most; on wording it has not seen it catches a little over half (measured in
+  [ENGINEERING_LOG.md](ENGINEERING_LOG.md)). The run-time checks do not depend on wording.
+- **Isolation is limited and platform-dependent.** See [ISOLATION.md](ISOLATION.md).
+- **No external audit.** Findings come from the project's own tests and one independent review.
+
 ## Attacks and controls
 
 | Attack | Control | Code | How far it goes |

@@ -101,4 +101,4 @@ It shows the results above as they come in, and fails if any of them is differen
 - This is our own testing, not an independent audit.
 
 Each closed gap with its test: [AUDIT.md](AUDIT.md) and [LIVE_TEST.md](LIVE_TEST.md). All known limits:
-[What it does not stop](../README.md#what-it-does-not-stop).
+[What it does not do](../README.md#what-it-does-not-do).

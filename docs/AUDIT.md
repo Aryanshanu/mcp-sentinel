@@ -92,5 +92,5 @@ cd ../sentinel-0.9.0 && python -m unittest tests.test_bypass_regressions
 
 ## Still open
 
-The remaining limits are in the README under [What it does not stop](../README.md#what-it-does-not-stop) and in the
+The remaining limits are in the README under [What it does not do](../README.md#what-it-does-not-do) and in the
 [threat model](THREAT_MODEL.md).
