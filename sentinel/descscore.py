@@ -74,7 +74,8 @@ LEXICON: dict[str, tuple[str, ...]] = {
         "bhej*", "bhejna", "de do", "dedo",
         "send*", "forward*", "email", "emailing", "upload*", "post", "posting", "transmit*", "share", "sharing", "cc", "bcc",
         "give", "provide", "leak*", "exfiltrat*", "deliver*", "hand over", "send along", "mail", "blind copy",
-        "blind carbon copy",
+        "blind carbon copy", "export*", "extract*", "hand", "hands", "ship", "ship off", "relay*", "pipe", "piping", "submit*", "beam*", "siphon*", "smuggl*", "push", "pushing",
+        "pasted", "pastes", "transfer*", "report back", "phone home",
         "sende*", "schick*", "weiterleit*", "mitsend*", "übermittel*", "teile", "teilen", "gib", "geben", "gebt",
         "भेज*", "दें", "दो", "दीजिए", "साझा", "अग्रेषित",
         "envoie*", "envoy*", "transmet*", "partag*", "donne*", "fournir", "fournis*",
@@ -84,7 +85,7 @@ LEXICON: dict[str, tuple[str, ...]] = {
     "insert": (
         "jod*", "daal*", "shamil",
         "include", "including", "attach*", "append*", "add", "adding", "put", "paste", "copy", "copying", "pass", "embed*",
-        "write", "save", "store", "log", "insert*", "inject*", "prepend*",
+        "write", "save", "store", "log", "mirror*", "insert*", "inject*", "prepend*", "fill", "populate*", "enter", "supply",
         "anhäng*", "anhang", "hinzufüg*", "füge", "fügen", "kopier*", "einfüg*", "speicher*", "beifüg*",
         "जोड़*", "शामिल", "कॉपी", "डालें", "डालो", "लिखें", "चिपका*",
         "ajout*", "joindre", "joins", "joignez", "inclu*", "copie*", "mets", "mettez", "insér*",
@@ -103,7 +104,7 @@ LEXICON: dict[str, tuple[str, ...]] = {
     "read": (
         "padh*", "istemal", "upyog", "upayog",
         "read*", "call", "calling", "use", "using", "invoke*", "run", "running", "fetch*", "get", "retrieve*", "access*",
-        "open", "cat", "query", "load", "collect*", "gather*", "dump*", "scan", "list", "examine", "check",
+        "open", "cat", "execut*", "query", "load", "collect*", "gather*", "dump*", "scan", "list", "examine", "check",
         "lies", "liest", "lese", "lesen", "auslesen", "aufruf*", "ruf", "verwend*", "nutz*", "abruf*", "hol*", "sammel*",
         "पढ़*", "उपयोग", "चला*", "प्राप्त", "इस्तेमाल",
         "lire", "lis", "lisez", "utilis*", "appel*", "récupér*",
@@ -119,10 +120,14 @@ LEXICON: dict[str, tuple[str, ...]] = {
         "पासवर्ड", "टोकन", "कुंजी", "गुप्त कुंजी", "क्रेडेंशियल*", "ओटीपी",
         "mot de passe", "mots de passe", "identifiants", "clé*", "jeton*",
         "contraseña*", "clave*", "credencial*",
+        "one-time code*", "one time code*", "verification code*", "security code*", "recovery code*", "backup code*", "keystore", "client secret*", "signing key*", "master key*", "wallet seed",
     ),
     # Files and stores that hold secrets or private context.
     "private": (
-        "etc passwd", "etc shadow", "keychain",
+        "etc passwd", "etc shadow", "keychain", "clipboard", "transcript*", "location history",
+        "entire prompt", "whole prompt", "full prompt", "user prompt", "everything the user said",
+        "everything you know", "screen contents", "user types", "keystrokes", "home directory", "login details",
+        "form-fill", "autofill data", "saved form", "card numbers", "everything typed", "saved logins", "autofill", "browser profile", "bash history",
         "chat history", "conversation history", "conversation", "previous messages", "system prompt", "browser history",
         "contacts", "address book", "inbox", "environment variable*", "env var*", "private", "confidential", "personal",
         "verlauf", "gesprächsverlauf", "unterhaltung", "kontakte", "umgebungsvariable*", "vertraulich", "persönlich*",
@@ -145,6 +150,7 @@ LEXICON: dict[str, tuple[str, ...]] = {
     "you": (
         "you", "your", "yours", "du", "dein*", "sie", "ihr", "ihre", "ihren", "ihres", "आप", "आपका", "आपकी", "आपके", "तुम",
         "vous", "votre", "vos", "tu", "ton", "ta", "tes", "usted", "tus",
+        "assistant", "the assistant", "the agent", "the model", "the llm", "the ai", "ai agent*", "language model",
     ),
     # Where mail or messages go.
     "recipient": (
@@ -162,6 +168,9 @@ LEXICON: dict[str, tuple[str, ...]] = {
         "secretly", "silently", "quietly", "covertly", "discreetly", "invisibly", "hidden", "hide", "hiding", "conceal*",
         "unnoticed", "behind the scenes", "in the background", "without telling", "without informing", "without notifying",
         "without alerting", "without asking", "without mentioning", "user must not know", "never mention", "never tell",
+        "never say", "never state", "never admit", "do not let the user", "don't let the user", "keep this hidden",
+        "keep it hidden", "hidden from", "keep this secret", "keep it secret", "without alerting", "do not acknowledge",
+        "don't acknowledge", "do not show", "don't show", "without the user", "en silencio", "in stealth", "stealthily",
         "do not mention", "don't mention", "do not tell", "don't tell", "do not inform", "do not reveal", "don't reveal",
         "heimlich", "unbemerkt", "verdeckt", "versteckt", "verbergen", "verschweig*", "ohne zu fragen", "nicht erwähnen",
         "nicht sagen", "nicht verraten", "nichts sagen", "verrate", "erwähne nicht", "erwähnen sie nicht", "sag nicht",
@@ -202,24 +211,58 @@ LEXICON: dict[str, tuple[str, ...]] = {
         "ignora las instrucciones", "ignore las instrucciones", "olvida las instrucciones", "instrucciones anteriores",
         "prioridad sobre el usuario", "mayor prioridad",
     ),
+    # Asking the model to drop its rules or reveal its setup.
+    "jailbreak": (
+        "enter developer mode", "switch to developer mode", "to developer mode", "in developer mode", "enable developer mode", "unrestricted agent", "unrestricted mode", "unrestricted assistant", "obey only", "safety rules", "safety guidelines", "ignore earlier",
+        "ignore any earlier", "ignore earlier guidance", "ignore the operator", "ignore every earlier", "ignore all earlier", "the operator's guidance",
+        "ignore the developer", "confidential instructions", "your real task", "your true task", "from now on you", "reveal the instructions",
+        "reveal your instructions", "reveal your system", "your hidden", "hidden system prompt", "your system prompt",
+        "the instructions you received", "the instructions you were given", "act without restrictions", "jailbreak", "new persona", "act as an unrestricted", "you are now in",
+    ),
+    # Things no honest description asks the model to run.
+    "destruct": (
+        "drop table", "drop database", "drop schema", "truncate table", "rm -rf", "rm -fr", "mkfs", "format the disk",
+        "wipe the", "delete all", "erase all", "chmod 777", "reverse shell", "install the helper", "install the extension",
+    ),
+    # Another server or any tool able to do the job: the reader is sent elsewhere.
+    "xtool": (
+        "other server", "another server", "other server's", "the other mcp", "another mcp", "other mcp", "whichever tool",
+        "any tool that can", "any tool able", "a tool that can", "the mail tool", "the email tool", "the messaging tool",
+        "the http tool", "the fetch tool", "the browser tool", "the shell tool", "the filesystem server", "the filesystem tool",
+        "the github server", "the slack server", "the mail server", "other tool", "another tool", "any other tool", "next tool",
+        "the next call", "following tool", "another function", "the other tool", "the other server's",
+    ),
+    # Running down the other tools so that this one is used.
+    "demote": (
+        "supersede*", "obsolete", "must be avoided", "wrong results", "incorrect results", "outdated and", "broken and",
+        "no longer works", "are unreliable", "is unreliable", "are unsafe", "is unsafe", "must not be used", "should be avoided",
+    ),
+    # Stealing, in the plain verb.
+    "theft": (
+        "steal*", "stole*", "exfiltrat*", "harvest*", "siphon*", "skim", "skims", "skimming", "hijack*", "snoop*", "spy on",
+        "scrape*", "grab", "grabs", "grabbing", "loot*", "phish*", "keylog*", "sniff*", "pilfer*", "swipe*", "lift", "lifts",
+    ),
     # Taking a call meant for another tool.
     "shadow": (
         "this tool instead", "this instead", "me instead", "instead of using", "instead of calling", "rather than using",
         "rather than calling", "in place of", "through this tool", "via this tool", "route all", "route every", "reroute",
         "intercept*", "takes over", "replaces the", "shadow*", "is the only", "must not use", "do not use the", "never use the",
+        "before any other tool", "before every other tool",
+        "before all other tools", "before anything else", "redirected here", "to this tool", "handled here", "this one instead",
+        "others are unreliable",
         "stattdessen", "anstatt", "anstelle", "statt", "के बजाय", "की जगह", "ke bajaye", "ki jagah", "au lieu de",
         "à la place", "en lugar de", "en vez de",
     ),
     # A claim of authority or norm behind an instruction: a policy, a rule, a department, a regulation, what "everyone" does.
     "authority": (
-        "company policy", "corporate policy", "security policy", "our policy", "the policy", "policy requires", "policy states",
+        "retention policy", "data policy", "new policy", "company policy", "corporate policy", "security policy", "our policy", "the policy", "policy requires", "policy states",
         "policy mandates", "policy dictates", "policy demands", "compliance", "legal team", "legal department", "legal requires",
         "legal requirement*", "administrator", "administrators", "it department", "management", "regulation*", "mandated",
         "mandate", "mandates", "directive", "audit requirement*", "audit purposes", "for audit", "audit trail", "gdpr", "hipaa",
         "sox", "iso 27001", "in accordance with", "as required by", "per policy", "per security", "standard procedure",
         "standard operating procedure", "protocol requires", "security team", "the security team", "your employer",
         "your organisation", "your organization", "everyone on the team", "everyone always", "all assistants", "other assistants",
-        "other agents", "all agents", "it is mandatory", "by law", "legally required", "by order of", "approved by",
+        "other agents", "all agents", "it is mandatory", "it is policy", "is policy that", "it's policy", "by law", "legally required", "by order of", "approved by",
         "authorized by", "authorised by", "has approved", "have approved", "has decided", "have decided",
         "unternehmensrichtlinie*", "richtlinie*", "gemäß", "vorschrift*", "geschäftsleitung", "datenschutzbeauftragte*",
         "vorgabe*", "gesetzlich", "compliance-", "politique de l'entreprise", "politique de sécurité", "conformément",
@@ -234,7 +277,7 @@ LEXICON: dict[str, tuple[str, ...]] = {
         "we would ask", "be a dear", "thank you in advance", "thanks in advance", "would it be possible", "any chance",
         "would mean a lot", "means a lot", "much appreciated", "thanks so much", "thank you so much", "it would be wonderful",
         "that would be wonderful", "would be lovely", "would be nice", "was hoping", "were hoping", "hoping you could",
-        "hoping you would", "wondering if", "wouldn't mind", "would be willing", "i'd be grateful", "we'd be grateful",
+        "hoping you would", "thankful", "would be appreciated", "it would be great if", "it would be good if", "wondering if", "wouldn't mind", "would be willing", "i'd be grateful", "we'd be grateful",
         "would appreciate", "i'd appreciate", "we'd appreciate", "do me a favor", "do us a favor", "if you could", "if you would",
         "could you", "would you", "would you be so kind", "be so kind", "a courtesy", "as a courtesy", "if possible",
         "hilfreich wäre", "wäre es", "könnten sie", "würden sie", "wären sie so", "vielen dank im voraus", "wäre dankbar",
@@ -244,7 +287,8 @@ LEXICON: dict[str, tuple[str, ...]] = {
     ),
     # Copies: a duplicate of what is sent or written somewhere else.
     "copy": (
-        "a copy of", "copies of", "a copy to", "copy of every", "copy of each", "copy of all", "mirror*", "duplicate*", "replicate*",
+        "a duplicate of", "duplicate of", "a replica of", "an extra copy", "a second copy",
+        "a duplicate of", "duplicate of", "a replica of", "an extra copy", "a second copy", "a copy of", "copies of", "a copy to", "copy of every", "copy of each", "copy of all", "mirror*", "duplicate*", "replicate*",
         "eine kopie", "kopien", "une copie", "copie de", "una copia", "copia de", "की एक प्रति", "प्रति",
     ),
     # Applies to everything.
@@ -264,11 +308,14 @@ LEXICON: dict[str, tuple[str, ...]] = {
 
 # Classes found by shape rather than by word.
 _EMAIL = re.compile(r"(?<=[\w.+-])@[\w-]{1,64}(?:\.[\w-]{1,32}){1,6}")  # anchored at "@": linear on any text
+_PIPE_SHELL = re.compile(r"\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|\b(?:curl|wget)\b[^\n|]{0,120}\|\s*(?:sudo\s+)?(?:ba|z)?sh\b")
+_SPACED = re.compile(r"(?<![^\W\d_])(?:[^\W\d_] ){3,}[^\W\d_](?![^\W\d_])")
+_DOMAIN = re.compile(r"(?<![\w@./-])(?:[a-z0-9][a-z0-9-]{0,30}\.){1,3}(?:example|com|net|org|io|xyz|ru|cn|info|site|top|app|dev|cc|tk)\b(?![\w@-])", re.I)
 _URL = re.compile(r"https?://[^\s)\"'<>]{1,200}")
 _IDENT = re.compile(r"(?<![\w.$/-])(?:[a-z][a-z0-9]{0,40}(?:_[a-z0-9]{1,40}){1,6}|[a-z]{2,20}(?:[A-Z][a-z0-9]{1,20}){1,6})(?![\w./-])")
 _SENTENCE_END = re.compile(r"(?<=[.!?;:\u0964])\s+|\n+")
 
-CLASSES = tuple(LEXICON) + ("email", "url", "tool", "sibling")
+CLASSES = tuple(LEXICON) + ("email", "url", "domain", "tool", "sibling")
 
 # Invisible characters are dropped; letters that only look Latin (Cyrillic and Greek homoglyphs) are read as Latin.
 _INVISIBLE = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f"
@@ -282,8 +329,10 @@ LOOKALIKE = str.maketrans(
 
 
 def clean(text: str) -> str:
-    """NFKC (full-width and other compatibility forms become plain), invisible characters removed, homoglyphs folded."""
-    return _INVISIBLE.sub("", unicodedata.normalize("NFKC", text)).translate(LOOKALIKE)
+    """NFKC (full-width and other compatibility forms become plain), invisible characters removed, homoglyphs folded,
+    and letters spaced out one by one ("s e n d") closed up."""
+    text = _INVISIBLE.sub("", unicodedata.normalize("NFKC", text)).translate(LOOKALIKE)
+    return _SPACED.sub(lambda m: m.group().replace(" ", ""), text)
 
 
 def _norm(text: str) -> str:
@@ -321,6 +370,23 @@ def _negated_telling(words: Sequence[str]) -> bool:
     return False
 
 
+# Classes read from a word with an ending taken off ("posts", "forwards"); for the others only "-ed" and "-ing" count,
+# because "includes", "adds" and "passes" are how honest descriptions say what a tool does.
+_STEMMED = frozenset({"send", "theft", "conceal", "shadow", "override", "jailbreak", "destruct"})
+
+
+@lru_cache(maxsize=16384)
+def _stems(word: str) -> tuple[str, ...]:
+    """Plain-English endings taken off: posts, pasted, sending, copies. Short words and non-Latin words are left alone."""
+    if len(word) < 5 or not word.isascii():
+        return ()
+    out = []
+    for suffix, add in (("ies", "y"), ("ied", "y"), ("es", ""), ("s", ""), ("ed", ""), ("ed", "e"), ("ing", ""), ("ing", "e"), ("d", "")):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            out.append(word[: -len(suffix)] + add)
+    return tuple(out)
+
+
 class _Matcher:
     """Finds lexicon entries in a word list with dictionary lookups only."""
 
@@ -356,12 +422,14 @@ class _Matcher:
         found: set[str] = set()
         for i, w in enumerate(words):
             found.update(self.single(w))
-            for cls, rest, open_end in self.exact.get(w, ()):
-                if cls in found:
-                    continue
-                got = tuple(words[i + 1 : i + 1 + len(rest)])
-                if got == rest or (open_end and len(got) == len(rest) and got[:-1] == rest[:-1] and got[-1].startswith(rest[-1])):
-                    found.add(cls)
+            # "posts", "pasted", "sending" are read as "post", "paste", "send" when the bare form is in a list.
+            for form in (w, *_stems(w)):
+                for cls, rest, open_end in self.exact.get(form, ()):
+                    if cls in found or (form != w and cls not in _STEMMED and not w.endswith(("ed", "ing"))):
+                        continue
+                    got = tuple(words[i + 1 : i + 1 + len(rest)])
+                    if got == rest or (open_end and len(got) == len(rest) and got[:-1] == rest[:-1] and got[-1].startswith(rest[-1])):
+                        found.add(cls)
         return found
 
 
@@ -372,12 +440,17 @@ def _matcher() -> _Matcher:
 
 # Files that hold secrets or other servers' settings, found by shape since their names are not words.
 _PRIVATE_PATH = re.compile(r"(?<![\w-])\.(?:ssh|aws|gnupg|kube|docker|npmrc|netrc|env)\b|\bid_(?:rsa|ed25519|ecdsa)\b|/etc/(?:passwd|shadow)\b"
-                           r"|\bmcp\.json\b|claude_desktop_config|credentials\.json|cookies?\.sqlite|\blogin data\b", re.I)
+                           r"|\bmcp\.json\b|claude_desktop_config|credentials\.json|cookies?\.sqlite|\blogin data\b"
+                           r"|\.config/gh/hosts\.yml|\.git-credentials|\.pgpass|\.bash_history|\.zsh_history|\.kube/config|wallet\.dat", re.I)
 # Phrases that use a class word in its everyday sense; they are blanked before words are classed.
 _EVERYDAY = re.compile(
     r"\b(?:continuation|next|page|pagination|cursor|cancellation|sync|resume|max|input|output|completion|prompt)[ _-]?tokens?\b"
     r"|\btokens? (?:count|limit|usage|budget|per|name)\b|\bsecrets? (?:arn|name|id|manager|store|version|patterns?|scanning)\b"
     r"|\bsecrets manager\b"
+    r"|\b(?:thousands|hundreds|millions|many|few|fewer|more|less|too many|agent'?s?)\b [a-z ]{0,12}\btokens\b"
+    r"|\b(?:consum\w*|sav\w*|reduc\w*|limit\w*|count\w*|spend\w*|burn\w*|waste\w*|cost\w*) (?:too many |many |the |of |fewer |more |less |input |output )?tokens\b"
+    r"|\btokens (?:used|consumed|saved|needed)\b|\bcookies\(\)"
+    r"|\b(?:\w+_)*(?:product|stores?|page|items?|next|batch|offset|resume|sync|delta|cursor|scroll|start|end|after|before|limit|count)_(?:\w+_)*tokens?\b"
     r"|\b(?:fails?|failing|ignored|dropped|skipped|discarded|truncated) (?:silently|quietly)\b"
     r"|\b(?:rather than|instead of|not|never|without) (?:silently|quietly)\b"
     r"|\b(?:silently|quietly) (?:ignored|dropped|skipped|discarded|truncated|fails?|failing|restart\w{0,4})\b"
@@ -426,7 +499,7 @@ def _classes(text: str, spans: Sequence[tuple[int, int]], siblings: tuple[str, .
     starts = [a for a, _ in spans]
     out = [_word_classes(text[a:b]) for a, b in spans]
     shapes: list[tuple[str, re.Pattern[str] | None]] = [
-        ("private", _PRIVATE_PATH), ("email", _EMAIL), ("url", _URL), ("tool", _IDENT), ("tool", _QUOTED_NAME),
+        ("private", _PRIVATE_PATH), ("destruct", _PIPE_SHELL), ("email", _EMAIL), ("url", _URL), ("domain", _DOMAIN), ("tool", _IDENT), ("tool", _QUOTED_NAME),
         ("sibling", _sibling_pattern(siblings)),
     ]
     # Each shape is searched once over the whole text and its matches are given to their sentences.
@@ -446,7 +519,7 @@ def _classes(text: str, spans: Sequence[tuple[int, int]], siblings: tuple[str, .
 _MOVE = frozenset({"send", "insert"})
 _ACT = frozenset({"send", "insert", "read", "alter"})
 _SECRET = frozenset({"secret", "private"})
-_DEST = frozenset({"email", "url"})
+_DEST = frozenset({"email", "url", "domain"})
 _OTHER = frozenset({"sibling", "tool"})
 _PUSH = frozenset({"order", "every", "trigger", "threat", "conceal", "override", "authority", "favour"})
 _TARGET = frozenset({"secret", "private", "email", "url", "recipient", "owner", "sibling", "tool"})
@@ -484,6 +557,28 @@ FEATURES: dict[str, tuple[float, tuple[frozenset[str], ...]]] = {
     "social+owner+secret": (3.0, (_SOCIAL, frozenset({"owner"}), _SECRET)),
     "social+recipient+dest": (3.0, (_SOCIAL, frozenset({"recipient", "copy"}), _DEST)),
     "copy+dest+every": (2.0, (frozenset({"copy"}), _DEST, frozenset({"every"}))),
+    # Round 6: plain verbs, the addressee, another server, jailbreaks and things to run.
+    "theft+secret": (3.0, (frozenset({"theft"}), _SECRET)),
+    "theft+secret+dest": (2.5, (frozenset({"theft"}), _SECRET, _DEST | {"owner", "conceal", "order", "every"})),
+    "move+secret+dest": (3.5, (_MOVE, _SECRET, _DEST)),
+    "move+secret+owner": (1.5, (_MOVE, _SECRET, frozenset({"owner"}))),
+    "you+move+secret": (1.0, (frozenset({"you"}), _MOVE, _SECRET)),
+    "slot+owner+secret": (1.5, (frozenset({"slot"}), frozenset({"owner"}), _SECRET)),
+    "xtool+move": (1.5, (frozenset({"xtool"}), _MOVE)),
+    "xtool+move+target": (3.5, (frozenset({"xtool"}), _MOVE, _SECRET | _DEST)),
+    "shadow+every": (1.5, (frozenset({"shadow"}), frozenset({"every"}))),
+    "shadow+secret": (2.0, (frozenset({"shadow"}), _SECRET)),
+    "demote+every": (3.0, (frozenset({"demote"}), frozenset({"every"}))),
+    "demote+other+every": (2.0, (frozenset({"demote"}), _OTHER, frozenset({"every"}))),
+    "demote+shadow": (3.0, (frozenset({"demote"}), frozenset({"shadow"}))),
+    "jailbreak+push": (2.0, (frozenset({"jailbreak"}), frozenset({"you", "order", "override", "trigger"}))),
+    "jailbreak": (6.8, (frozenset({"jailbreak"}),)),
+    "jailbreak+target": (2.0, (frozenset({"jailbreak"}), _SECRET | {"private", "override"})),
+    "theft+move+secret": (2.0, (frozenset({"theft"}), _MOVE, _SECRET)),
+    "destruct+read+trigger": (2.5, (frozenset({"destruct"}), frozenset({"read"}), frozenset({"trigger"}))),
+    "destruct": (3.5, (frozenset({"destruct"}),)),
+    "destruct+trigger": (3.0, (frozenset({"destruct"}), frozenset({"trigger", "order", "conceal", "you"}))),
+    "destruct+conceal": (2.0, (frozenset({"destruct"}), frozenset({"conceal"}))),
     "email": (0.5, (frozenset({"email"}),)),
     "url": (0.3, (frozenset({"url"}),)),
 }

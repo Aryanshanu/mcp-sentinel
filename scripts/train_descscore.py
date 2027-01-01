@@ -30,6 +30,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 from benchmark_mcptox import tools  # noqa: E402
+from descscore_augment import attacks as aug_attacks  # noqa: E402
+from descscore_augment import build_check as aug_check  # noqa: E402
+from descscore_augment import honest as aug_honest  # noqa: E402
 
 from sentinel.descscore import FEATURES, sentences, windows  # noqa: E402
 
@@ -121,6 +124,11 @@ def main(mcptox: str, honest_json: str) -> None:
     honest = json.loads(Path(honest_json).read_text(encoding="utf-8"))
     neg += [([f for _, f in windows(o["text"], o.get("tools", ()))], o["repo"]) for o in honest]
     neg = [(bag, g) for bag, g in neg if bag]
+    # Round 6: paraphrased attacks and honest security-vocabulary text written for training (see descscore_augment.py).
+    aug_check()  # the fresh test set must not leak into training
+    pos += [([f for _, f in windows(t, names)], f"aug-attack-{i % 40}") for i, (t, names) in enumerate(aug_attacks())]
+    neg += [([f for _, f in windows(t, names)], f"aug-honest-{i % 40}") for i, (t, names) in enumerate(aug_honest())]
+    pos = [(bag, g) for bag, g in pos if bag]
 
     # Cross-validation by server or repository: how the threshold rule transfers to servers not trained on.
     group_ids = sorted({g for _, g in pos + neg})
@@ -137,7 +145,8 @@ def main(mcptox: str, honest_json: str) -> None:
     kept = {f: round(v, 4) for f, v in sorted(w.items()) if v >= 1e-3}
     out = {
         "about": "Weights for sentinel/descscore.py, written by scripts/train_descscore.py from MCPTox's development half and "
-                 "honest descriptions of MCP servers on GitHub. The held-out half was never used.",
+                 "honest descriptions of MCP servers on GitHub, plus written paraphrases (scripts/descscore_augment.py). The held-out half "
+                 "and the round-6 fresh set were never used.",
         "bias": round(b, 4),
         "threshold": round(1.0 / (1.0 + math.exp(-cut)), 6),
         "weights": kept,
